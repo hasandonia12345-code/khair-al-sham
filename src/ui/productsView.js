@@ -140,6 +140,21 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
     const form = target.querySelector('#product-form');
     if (form) {
+      const barcodeField = form.querySelector('input[name="barcode"]');
+      if (barcodeField) {
+        barcodeField.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const nameField = form.querySelector('input[name="name"]');
+            const priceField = form.querySelector('input[name="price"]');
+            if (nameField && !nameField.value.trim()) {
+              nameField.focus();
+            } else if (priceField) {
+              priceField.focus();
+            }
+          }
+        });
+      }
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
