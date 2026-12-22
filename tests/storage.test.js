@@ -63,3 +63,21 @@ test('createMemoryStore persists shifts and sales records', async () => {
   assert.equal(savedSales.length, 1);
   assert.equal(savedSales[0].totalSyp, 15000);
 });
+
+test('createMemoryStore persists manual shortages CRUD', async () => {
+  const store = createMemoryStore();
+  assert.deepEqual(await store.listShortages(), []);
+
+  const item = { id: 'sh_1', name: 'محارم', note: 'كرتونة', status: 'pending', createdAt: new Date().toISOString() };
+  await store.saveShortage(item);
+  let list = await store.listShortages();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].name, 'محارم');
+
+  await store.saveShortage({ ...item, status: 'ordered' });
+  list = await store.listShortages();
+  assert.equal(list[0].status, 'ordered');
+
+  await store.deleteShortage(item.id);
+  assert.deepEqual(await store.listShortages(), []);
+});

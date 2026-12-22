@@ -72,10 +72,12 @@ export function calculateCartTotals(cart = [], rawPaidSyp = '') {
   const parsedPaid = rawPaidSyp === '' || rawPaidSyp === null || rawPaidSyp === undefined
     ? null
     : parseNumber(rawPaidSyp);
-  const paidSyp = parsedPaid !== null && parsedPaid >= 0 ? Math.round(parsedPaid) : totalSyp;
+  const hasPaidInput = parsedPaid !== null && parsedPaid >= 0;
+  const paidSyp = hasPaidInput ? Math.round(parsedPaid) : totalSyp;
   const changeSyp = Math.max(0, paidSyp - totalSyp);
+  const shortfallSyp = hasPaidInput ? Math.max(0, totalSyp - paidSyp) : 0;
 
-  return { totalSyp, paidSyp, changeSyp };
+  return { totalSyp, paidSyp, changeSyp, shortfallSyp };
 }
 
 export function createSaleRecord({ cart = [], shift, paidSyp = '', exchangeRate = 15000 }) {
@@ -87,6 +89,10 @@ export function createSaleRecord({ cart = [], shift, paidSyp = '', exchangeRate 
   }
 
   const totals = calculateCartTotals(cart, paidSyp);
+  if (totals.shortfallSyp > 0) {
+    throw new Error(`المبلغ المدفوع أقل من الإجمالي بمقدار ${totals.shortfallSyp.toLocaleString('en-US')} ل.س`);
+  }
+
   const now = new Date().toISOString();
 
   return {

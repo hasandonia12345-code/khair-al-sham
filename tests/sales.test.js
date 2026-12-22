@@ -76,3 +76,20 @@ test('applySaleStockDeduction clamps at 0 and voidSaleRecord restores stock and 
   assert.equal(summaryAfterVoid.totalSyp, 0);
   assert.equal(summaryAfterVoid.invoiceCount, 0);
 });
+
+test('calculateCartTotals reports shortfallSyp and createSaleRecord rejects cash sale when paidSyp < totalSyp', () => {
+  const shift = openShift('رامي', []);
+  const sugar = createProductRecord({ name: 'سكر', barcode: '1009', price: 2, priceInputCurrency: 'usd' }, [], RATE);
+  const cart = addItemToCart([], sugar, RATE); // 30000 SYP
+
+  const totals = calculateCartTotals(cart, '20000');
+  assert.equal(totals.totalSyp, 30000);
+  assert.equal(totals.paidSyp, 20000);
+  assert.equal(totals.changeSyp, 0);
+  assert.equal(totals.shortfallSyp, 10000);
+
+  assert.throws(
+    () => createSaleRecord({ cart, shift, paidSyp: '20000', exchangeRate: RATE }),
+    /أقل من الإجمالي/
+  );
+});

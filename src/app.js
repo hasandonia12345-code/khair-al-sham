@@ -1,6 +1,7 @@
 import { createIndexedDbStore } from './storage/db.js';
 import { createProductsView } from './ui/productsView.js';
 import { createSalesView } from './ui/salesView.js';
+import { createShortagesView } from './ui/shortagesView.js';
 import { getActiveShift } from './domain/shifts.js';
 
 let activeTab = 'sales';
@@ -8,6 +9,7 @@ let state = {
   products: [],
   shifts: [],
   sales: [],
+  shortages: [],
   settings: { currency: 'ل.س', exchangeRate: 15000 },
 };
 let toastTimer = null;
@@ -46,14 +48,15 @@ async function init() {
   const mainContent = document.getElementById('main-content');
 
   async function refreshState() {
-    const [products, shifts, sales, settings] = await Promise.all([
+    const [products, shifts, sales, shortages, settings] = await Promise.all([
       store.listProducts(),
       store.listShifts(),
       store.listSales(),
+      store.listShortages(),
       store.getSettings(),
     ]);
     products.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    state = { products, shifts, sales, settings };
+    state = { products, shifts, sales, shortages, settings };
   }
 
   const productsView = createProductsView({
@@ -71,6 +74,13 @@ async function init() {
     updateShiftBadge,
   });
 
+  const shortagesView = createShortagesView({
+    store,
+    getState: () => state,
+    refreshState,
+    notify,
+  });
+
   function renderCurrentTab() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === activeTab);
@@ -81,12 +91,7 @@ async function init() {
     } else if (activeTab === 'products') {
       productsView.render(mainContent);
     } else if (activeTab === 'shortages') {
-      renderComingSoon(
-        mainContent,
-        'النواقص وجرد الموجود',
-        'المرحلة 3 القادمة',
-        'تنبيهات النواقص التلقائية واليدوية، وشاشة جرد سريع لمقارنة الموجود على الرف.'
-      );
+      shortagesView.render(mainContent);
     } else if (activeTab === 'debts') {
       renderComingSoon(
         mainContent,

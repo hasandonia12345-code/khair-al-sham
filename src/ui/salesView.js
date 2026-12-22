@@ -1,6 +1,7 @@
 import { openCameraScanner } from './cameraScanner.js';
 import { formatCurrency } from '../utils/format.js';
 import {
+  createProductRecord,
   findProductByBarcode,
   searchProducts,
   getProductSypPrice,
@@ -52,6 +53,8 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   let cart = [];
   let paidSyp = '';
   let searchQuery = '';
+  let quickAddBarcode = null;
+  let quickAddCurrency = 'usd';
 
   function render(container) {
     const { products, shifts, sales, settings } = getState();
@@ -81,6 +84,24 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       renderPosView(sub, { products, shifts, sales, activeShift, currency, exchangeRate }, container);
     } else {
       renderSummaryView(sub, { products, shifts, sales, todaySummary, todayPrefix, currency }, container);
+    }
+  }
+
+  function updateChangeDisplay(target, totals, currency) {
+    const labelEl = target.querySelector('#pos-change-label');
+    const changeBox = target.querySelector('#pos-change-value');
+    if (!changeBox) return;
+
+    if (totals.shortfallSyp > 0) {
+      if (labelEl) labelEl.textContent = 'المبلغ الناقص';
+      changeBox.textContent = formatCurrency(totals.shortfallSyp, currency);
+      changeBox.style.background = '#ffebee';
+      changeBox.style.color = '#b71c1c';
+    } else {
+      if (labelEl) labelEl.textContent = 'الباقي للزبون';
+      changeBox.textContent = formatCurrency(totals.changeSyp, currency);
+      changeBox.style.background = 'var(--surface-soft)';
+      changeBox.style.color = 'var(--primary-dark)';
     }
   }
 
@@ -180,6 +201,38 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         }
       </div>
 
+      ${
+        quickAddBarcode !== null
+          ? `<form id="quick-add-pos-form" class="card" style="background:#fffde7; border-color:#ffe082;">
+              <h2 class="card-title">إضافة سريعة أثناء البيع</h2>
+              <p style="margin:0 0 10px; font-size:0.85rem; color:var(--muted);">
+                الباركود غير مسجّل بعد — أضف الاسم والسعر لتُحفظ المادة وتُضاف للسلة فوراً.
+              </p>
+              <div class="field">
+                <label>الباركود</label>
+                <input id="qa-barcode" value="${escapeHtml(quickAddBarcode)}" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label>اسم المادة *</label>
+                <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" autocomplete="off" />
+              </div>
+              <div class="row" style="align-items:flex-end; margin-bottom:10px;">
+                <div class="field" style="flex:1; margin-bottom:0;">
+                  <label>السعر (${quickAddCurrency === 'usd' ? 'دولار $' : currency}) *</label>
+                  <input id="qa-price" inputmode="decimal" required placeholder="${quickAddCurrency === 'usd' ? 'مثال: 0.5' : 'مثال: 7500'}" />
+                </div>
+                <button type="button" id="qa-toggle-cur" class="btn btn-secondary" style="white-space:nowrap;">
+                  ${quickAddCurrency === 'usd' ? 'تحويل لليرة' : 'تحويل لدولار'}
+                </button>
+              </div>
+              <div class="row">
+                <button type="submit" class="btn btn-primary" style="flex:1;">حفظ وإضافة للسلة</button>
+                <button type="button" id="qa-cancel" class="btn btn-secondary">إلغاء</button>
+              </div>
+            </form>`
+          : ''
+      }
+
       <div class="card">
         <div class="row" style="justify-content:space-between; margin-bottom:8px;">
           <h2 class="card-title" style="margin:0;">سلة الفاتورة (${cart.length})</h2>
@@ -222,9 +275,9 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
               <input id="pos-paid-input" inputmode="decimal" placeholder="${escapeHtml(totals.totalSyp)}" value="${escapeHtml(paidSyp)}" />
             </div>
             <div class="field" style="margin-bottom:0;">
-              <label>الباقي للزبون</label>
-              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:var(--surface-soft); font-weight:800; color:var(--primary-dark);">
-                ${escapeHtml(formatCurrency(totals.changeSyp, currency))}
+              <label id="pos-change-label">${totals.shortfallSyp > 0 ? 'المبلغ الناقص' : 'الباقي للزبون'}</label>
+              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:${totals.shortfallSyp > 0 ? '#ffebee' : 'var(--surface-soft)'}; font-weight:800; color:${totals.shortfallSyp > 0 ? '#b71c1c' : 'var(--primary-dark)'};">
+                ${escapeHtml(formatCurrency(totals.shortfallSyp > 0 ? totals.shortfallSyp : totals.changeSyp, currency))}
               </div>
             </div>
           </div>
@@ -236,7 +289,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     `;
 
     const scanInput = target.querySelector('#pos-barcode-input');
-    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    if (quickAddBarcode === null && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
       scanInput.focus();
     }
 
@@ -257,9 +310,13 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           onDetected: (code) => {
             const prod = findProductByBarcode(products, code);
             if (!prod) {
-              notify('لم يتم العثور على مادة بالباركود: ' + code, true);
+              quickAddBarcode = code;
+              searchQuery = '';
+              notify('الباركود غير مسجّل — أضف المادة بسرعة من البطاقة بالأسفل');
+              render(rootContainer);
               return;
             }
+            quickAddBarcode = null;
             cart = addItemToCart(cart, prod, exchangeRate, 1);
             searchQuery = '';
             notify('أُضيفت: ' + prod.name);
@@ -279,20 +336,62 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       const targetProduct = byBarcode || searchProducts(products, raw)[0];
 
       if (!targetProduct) {
-        notify('لم يتم العثور على مادة مطابقة', true);
+        quickAddBarcode = raw;
+        searchQuery = '';
+        notify('المادة غير موجودة — يمكنك إضافتها بسرعة الآن');
+        render(rootContainer);
         return;
       }
 
+      quickAddBarcode = null;
       cart = addItemToCart(cart, targetProduct, exchangeRate, 1);
       searchQuery = '';
       notify(`أُضيفت: ${targetProduct.name}`);
       render(rootContainer);
     });
 
+    const qaForm = target.querySelector('#quick-add-pos-form');
+    if (qaForm) {
+      target.querySelector('#qa-toggle-cur').addEventListener('click', () => {
+        quickAddCurrency = quickAddCurrency === 'usd' ? 'syp' : 'usd';
+        render(rootContainer);
+      });
+      target.querySelector('#qa-cancel').addEventListener('click', () => {
+        quickAddBarcode = null;
+        render(rootContainer);
+      });
+      qaForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const newProduct = createProductRecord(
+            {
+              barcode: target.querySelector('#qa-barcode').value,
+              name: target.querySelector('#qa-name').value,
+              price: target.querySelector('#qa-price').value,
+              priceInputCurrency: quickAddCurrency,
+              quantity: 1,
+            },
+            getState().products,
+            exchangeRate
+          );
+          await store.saveProduct(newProduct);
+          await refreshState();
+          cart = addItemToCart(cart, newProduct, exchangeRate, 1);
+          quickAddBarcode = null;
+          searchQuery = '';
+          notify(`تم حفظ وإضافة: ${newProduct.name}`);
+          render(rootContainer);
+        } catch (err) {
+          notify(err.message, true);
+        }
+      });
+    }
+
     target.querySelectorAll('[data-add-product]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const prod = products.find((p) => p.id === btn.dataset.addProduct);
         if (!prod) return;
+        quickAddBarcode = null;
         cart = addItemToCart(cart, prod, exchangeRate, 1);
         searchQuery = '';
         render(rootContainer);
@@ -347,10 +446,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       paidInput.addEventListener('input', (e) => {
         paidSyp = e.target.value;
         const nextTotals = calculateCartTotals(cart, paidSyp);
-        const changeBox = target.querySelector('#pos-change-value');
-        if (changeBox) {
-          changeBox.textContent = formatCurrency(nextTotals.changeSyp, currency);
-        }
+        updateChangeDisplay(target, nextTotals, currency);
       });
     }
 
@@ -371,6 +467,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         cart = [];
         paidSyp = '';
         searchQuery = '';
+        quickAddBarcode = null;
         notify(`تمت الفاتورة بنجاح — ${formatCurrency(sale.totalSyp, currency)}`);
         render(rootContainer);
       } catch (err) {
@@ -389,6 +486,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       updateShiftBadge();
       cart = [];
       paidSyp = '';
+      quickAddBarcode = null;
       notify(`تم إغلاق وردية ${closed.workerName} (${formatCurrency(closed.totalSalesSyp, currency)})`);
       render(rootContainer);
     });

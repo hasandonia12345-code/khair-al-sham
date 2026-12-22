@@ -21,6 +21,7 @@ export function createMemoryStore() {
   const products = new Map();
   const shifts = new Map();
   const sales = new Map();
+  const shortages = new Map();
   let settings = { ...DEFAULT_SETTINGS };
 
   return {
@@ -61,6 +62,19 @@ export function createMemoryStore() {
       return clone(sale);
     },
 
+    async listShortages() {
+      return Array.from(shortages.values()).map(clone);
+    },
+
+    async saveShortage(item) {
+      shortages.set(item.id, clone(item));
+      return clone(item);
+    },
+
+    async deleteShortage(id) {
+      shortages.delete(id);
+    },
+
     async getSettings() {
       return clone(settings);
     },
@@ -74,7 +88,7 @@ export function createMemoryStore() {
 
 function openDatabase(dbName) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 2);
+    const request = indexedDB.open(dbName, 3);
 
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -89,6 +103,9 @@ function openDatabase(dbName) {
       }
       if (!db.objectStoreNames.contains('sales')) {
         db.createObjectStore('sales', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('shortages')) {
+        db.createObjectStore('shortages', { keyPath: 'id' });
       }
     };
 
@@ -170,6 +187,19 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
     async saveSale(sale) {
       await runTx(db, 'sales', 'readwrite', (store) => store.put(sale));
       return clone(sale);
+    },
+
+    async listShortages() {
+      return getAll(db, 'shortages');
+    },
+
+    async saveShortage(item) {
+      await runTx(db, 'shortages', 'readwrite', (store) => store.put(item));
+      return clone(item);
+    },
+
+    async deleteShortage(id) {
+      await runTx(db, 'shortages', 'readwrite', (store) => store.delete(id));
     },
 
     async getSettings() {

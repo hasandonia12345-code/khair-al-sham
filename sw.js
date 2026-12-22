@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khair-al-sham-v7';
+const CACHE_NAME = 'khair-al-sham-v8';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -9,9 +9,11 @@ const STATIC_ASSETS = [
   './src/domain/products.js',
   './src/domain/shifts.js',
   './src/domain/sales.js',
+  './src/domain/shortages.js',
   './src/storage/db.js',
   './src/ui/productsView.js',
   './src/ui/salesView.js',
+  './src/ui/shortagesView.js',
   './src/ui/cameraScanner.js',
 ];
 
@@ -31,23 +33,21 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first with offline cache fallback so updates show immediately on GitHub Pages
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') {
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) {
-        return cached;
-      }
-      return fetch(event.request).then((response) => {
+    fetch(event.request)
+      .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(event.request))
   );
 });
