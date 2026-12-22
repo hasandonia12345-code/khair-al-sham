@@ -1,5 +1,7 @@
 const DEFAULT_SETTINGS = {
   currency: 'ل.س',
+  exchangeRate: 15000,
+  priceRounding: 0,
 };
 
 function clone(value) {
@@ -35,7 +37,7 @@ export function createMemoryStore() {
     },
 
     async saveSettings(nextSettings) {
-      settings = { ...DEFAULT_SETTINGS, ...nextSettings };
+      settings = { ...DEFAULT_SETTINGS, ...settings, ...nextSettings };
       return clone(settings);
     },
   };
@@ -125,7 +127,8 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
     },
 
     async saveSettings(nextSettings) {
-      const merged = { ...DEFAULT_SETTINGS, ...nextSettings };
+      const current = await this.getSettings();
+      const merged = { ...DEFAULT_SETTINGS, ...current, ...nextSettings };
       await runTx(db, 'settings', 'readwrite', (store) =>
         store.put({ key: 'app', value: merged })
       );

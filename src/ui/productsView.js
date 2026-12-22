@@ -1,9 +1,11 @@
-import { formatCurrency } from '../utils/format.js';
+import { formatCurrency, parseNumber } from '../utils/format.js';
 import {
   createProductRecord,
   updateProductRecord,
   findProductByBarcode,
   searchProducts,
+  getProductUsdPrice,
+  getProductSypPrice,
   applyBulkPriceChange,
 } from '../domain/products.js';
 
@@ -26,26 +28,54 @@ function getCategories(products) {
   return Array.from(set);
 }
 
+function formatUsdInput(value) {
+  if (!Number.isFinite(value)) return '';
+  return String(Number(value.toFixed(4)));
+}
+
 export function createProductsView({ store, getState, refreshState, notify }) {
   let subTab = 'list'; // 'list' | 'quick-price' | 'bulk-price'
   let searchQuery = '';
   let editingProduct = null;
   let showForm = false;
+  let formPriceCurrency = 'usd'; // 'usd' | 'syp'
   let quickFoundProduct = null;
+  let quickPriceCurrency = 'usd'; // 'usd' | 'syp'
   let bulkDraft = {
     scope: 'all',
     category: '',
     direction: 'rise',
     mode: 'percent',
     amount: '',
-    roundTo: '500',
+    roundTo: '0',
   };
 
   function render(container) {
     const { products, settings } = getState();
     const currency = settings.currency || 'ل.س';
+    const exchangeRate = settings.exchangeRate || 15000;
+    const priceRounding = settings.priceRounding || 0;
 
     container.innerHTML = `
+      <form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
+        <div class="row-wrap" style="justify-content:space-between; align-items:flex-end;">
+          <div class="field" style="flex:1; min-width:160px; margin-bottom:0;">
+            <label for="daily-exchange-rate">سعر صرف الدولار اليوم (${escapeHtml(currency)})</label>
+            <input id="daily-exchange-rate" inputmode="decimal" required value="${escapeHtml(exchangeRate)}" />
+          </div>
+          <div class="field" style="width:140px; margin-bottom:0;">
+            <label for="price-rounding-select">تقريب السعر</label>
+            <select id="price-rounding-select">
+              <option value="0" ${priceRounding === 0 ? 'selected' : ''}>بدون تقريب</option>
+              <option value="100" ${priceRounding === 100 ? 'selected' : ''}>أقرب 100</option>
+              <option value="500" ${priceRounding === 500 ? 'selected' : ''}>أقرب 500</option>
+              <option value="1000" ${priceRounding === 1000 ? 'selected' : ''}>أقرب 1000</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary">تحديث</button>
+        </div>
+      </form>
+
       <div class="segmented" role="tablist">
         <button type="button" class="seg-btn ${subTab === 'list' ? 'active' : ''}" data-subtab="list">قائمة المواد (${products.length})</button>
         <button type="button" class="seg-btn ${subTab === 'quick-price' ? 'active' : ''}" data-subtab="quick-price">تعديل سعر سريع</button>
@@ -53,6 +83,32 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       </div>
       <div id="products-subview"></div>
     `;
+
+    const rateForm = container.querySelector('#exchange-rate-bar');
+    const rateInput = container.querySelector('#daily-exchange-rate');
+    const roundingSelect = container.querySelector('#price-rounding-select');
+
+    async function saveRateAndRounding() {
+      const nextRate = parseNumber(rateInput.value);
+      if (nextRate === null || nextRate <= 0) {
+        notify('يرجى إدخال سعر صرف صحيح أكبر من صفر', true);
+        return;
+      }
+      const nextRounding = parseNumber(roundingSelect.value) ?? 0;
+      await store.saveSettings({ exchangeRate: nextRate, priceRounding: nextRounding });
+      await refreshState();
+      notify(`تم تحديث سعر الصرف إلى ${formatCurrency(nextRate, currency)}`);
+      render(container);
+    }
+
+    rateForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await saveRateAndRounding();
+    });
+
+    roundingSelect.addEventListener('change', async () => {
+      await saveRateAndRounding();
+    });
 
     container.querySelectorAll('[data-subtab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -65,15 +121,17 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
     const subContainer = container.querySelector('#products-subview');
     if (subTab === 'list') {
-      renderListView(subContainer, products, currency, container);
+      renderListView(subContainer, products, settings, container);
     } else if (subTab === 'quick-price') {
-      renderQuickPriceView(subContainer, products, currency, container);
+      renderQuickPriceView(subContainer, products, settings, container);
     } else {
-      renderBulkPriceView(subContainer, products, currency, container);
+      renderBulkPriceView(subContainer, products, settings, container);
     }
   }
 
-  function renderListView(target, products, currency, rootContainer) {
+  function renderListView(target, products, settings, rootContainer) {
+    const currency = settings.currency || 'ل.س';
+    const exchangeRate = settings.exchangeRate || 15000;
     const filtered = searchProducts(products, searchQuery);
     const categories = getCategories(products);
 
@@ -85,7 +143,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
         </div>
       </div>
 
-      ${showForm ? renderProductForm(editingProduct, categories, currency) : ''}
+      ${showForm ? renderProductForm(editingProduct, categories, settings) : ''}
 
       <div id="product-items">
         ${
@@ -98,6 +156,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
                 .map((p) => {
                   const unitLabel = p.unit === 'kg' ? 'كغ' : 'قطعة';
                   const lowStock = p.minStock > 0 && p.quantity <= p.minStock;
+                  const sypPrice = getProductSypPrice(p, settings);
                   return `
                     <div class="product-item">
                       <div>
@@ -109,7 +168,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
                         </div>
                       </div>
                       <div style="text-align:left;">
-                        <div class="price-tag">${escapeHtml(formatCurrency(p.price, currency))}</div>
+                        <div class="price-tag">${escapeHtml(formatCurrency(sypPrice, currency))}</div>
                         <div class="row" style="margin-top:6px; justify-content:flex-end;">
                           <button type="button" class="btn btn-secondary btn-sm" data-edit="${escapeHtml(p.id)}">تعديل</button>
                           <button type="button" class="btn btn-danger btn-sm" data-delete="${escapeHtml(p.id)}">حذف</button>
@@ -126,7 +185,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const searchInput = target.querySelector('#product-search');
     searchInput.addEventListener('input', (e) => {
       searchQuery = e.target.value;
-      renderListView(target, products, currency, rootContainer);
+      renderListView(target, products, settings, rootContainer);
       const nextInput = target.querySelector('#product-search');
       nextInput.focus();
       nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
@@ -155,6 +214,49 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           }
         });
       }
+
+      const priceInput = form.querySelector('input[name="price"]');
+      const priceHint = form.querySelector('#form-price-hint');
+
+      function updatePriceHint() {
+        const val = parseNumber(priceInput.value);
+        if (val === null || val < 0) {
+          priceHint.textContent = '';
+          return;
+        }
+        if (formPriceCurrency === 'usd') {
+          priceHint.textContent = `سيظهر بالليرة: ${formatCurrency(val * exchangeRate, currency)}`;
+        } else {
+          const usd = val / exchangeRate;
+          priceHint.textContent = `يُحفظ أساسياً: ${Number(usd.toFixed(4))} $`;
+        }
+      }
+
+      priceInput.addEventListener('input', updatePriceHint);
+      updatePriceHint();
+
+      form.querySelectorAll('[data-form-currency]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextCurr = btn.dataset.formCurrency;
+          if (nextCurr === formPriceCurrency) return;
+          const currentVal = parseNumber(priceInput.value);
+          if (currentVal !== null && currentVal >= 0) {
+            priceInput.value =
+              nextCurr === 'usd'
+                ? formatUsdInput(currentVal / exchangeRate)
+                : String(Math.round(currentVal * exchangeRate));
+          }
+          formPriceCurrency = nextCurr;
+          form.querySelectorAll('[data-form-currency]').forEach((b) => {
+            b.classList.toggle('active', b.dataset.formCurrency === formPriceCurrency);
+          });
+          form.querySelector('#form-price-label').textContent =
+            formPriceCurrency === 'usd' ? 'سعر البيع بالدولار ($) *' : `سعر البيع بالليرة (${currency}) *`;
+          priceInput.placeholder = formPriceCurrency === 'usd' ? 'مثال: 1.25' : 'مثال: 18000';
+          updatePriceHint();
+        });
+      });
+
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
@@ -162,6 +264,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           name: fd.get('name'),
           barcode: fd.get('barcode'),
           price: fd.get('price'),
+          priceInputCurrency: formPriceCurrency,
           quantity: fd.get('quantity'),
           minStock: fd.get('minStock'),
           unit: fd.get('unit'),
@@ -173,8 +276,8 @@ export function createProductsView({ store, getState, refreshState, notify }) {
         try {
           const allProducts = getState().products;
           const record = editingProduct
-            ? updateProductRecord(editingProduct, payload, allProducts)
-            : createProductRecord(payload, allProducts);
+            ? updateProductRecord(editingProduct, payload, allProducts, exchangeRate)
+            : createProductRecord(payload, allProducts, exchangeRate);
           await store.saveProduct(record);
           await refreshState();
           notify(editingProduct ? 'تم تحديث المادة بنجاح' : 'تمت إضافة المادة بنجاح');
@@ -214,11 +317,12 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     });
   }
 
-  function renderProductForm(product, categories, currency) {
+  function renderProductForm(product, categories, settings) {
+    const currency = settings.currency || 'ل.س';
+    const exchangeRate = settings.exchangeRate || 15000;
     const p = product || {
       name: '',
       barcode: '',
-      price: '',
       quantity: '0',
       minStock: '2',
       unit: 'piece',
@@ -227,6 +331,12 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       expiryDate: '',
     };
 
+    const initialPriceValue = product
+      ? formPriceCurrency === 'usd'
+        ? formatUsdInput(getProductUsdPrice(product, exchangeRate))
+        : String(getProductSypPrice(product, settings))
+      : '';
+
     return `
       <form id="product-form" class="card">
         <h2 class="card-title">${product ? 'تعديل مادة' : 'إضافة مادة جديدة'}</h2>
@@ -234,10 +344,18 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           <label>اسم المادة *</label>
           <input name="name" required placeholder="مثال: رز بسمتي 1 كغ" value="${escapeHtml(p.name)}" />
         </div>
+        <div class="field">
+          <label>إدخال السعر بـ</label>
+          <div class="segmented" style="grid-template-columns:1fr 1fr; margin-bottom:6px;">
+            <button type="button" class="seg-btn ${formPriceCurrency === 'usd' ? 'active' : ''}" data-form-currency="usd">بالدولار ($)</button>
+            <button type="button" class="seg-btn ${formPriceCurrency === 'syp' ? 'active' : ''}" data-form-currency="syp">بالليرة (${escapeHtml(currency)})</button>
+          </div>
+        </div>
         <div class="grid-2">
           <div class="field">
-            <label>سعر البيع (${escapeHtml(currency)}) *</label>
-            <input name="price" inputmode="decimal" required placeholder="مثال: 18000" value="${escapeHtml(p.price)}" />
+            <label id="form-price-label">${formPriceCurrency === 'usd' ? 'سعر البيع بالدولار ($) *' : `سعر البيع بالليرة (${escapeHtml(currency)}) *`}</label>
+            <input name="price" inputmode="decimal" required placeholder="${formPriceCurrency === 'usd' ? 'مثال: 1.25' : 'مثال: 18000'}" value="${escapeHtml(initialPriceValue)}" />
+            <small id="form-price-hint" style="color:var(--primary-dark); font-weight:700; min-height:18px;"></small>
           </div>
           <div class="field">
             <label>الباركود (اختياري — امسح بالجهاز)</label>
@@ -291,7 +409,16 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     `;
   }
 
-  function renderQuickPriceView(target, products, currency, rootContainer) {
+  function renderQuickPriceView(target, products, settings, rootContainer) {
+    const currency = settings.currency || 'ل.س';
+    const exchangeRate = settings.exchangeRate || 15000;
+    const currentSyp = quickFoundProduct ? getProductSypPrice(quickFoundProduct, settings) : 0;
+    const initialQuickVal = quickFoundProduct
+      ? quickPriceCurrency === 'usd'
+        ? formatUsdInput(getProductUsdPrice(quickFoundProduct, exchangeRate))
+        : String(currentSyp)
+      : '';
+
     target.innerHTML = `
       <div class="card">
         <h2 class="card-title">تعديل سعر سريع بالباركود</h2>
@@ -310,11 +437,16 @@ export function createProductsView({ store, getState, refreshState, notify }) {
         <form id="quick-price-form" class="card">
           <div class="product-name">${escapeHtml(quickFoundProduct.name)}</div>
           <p style="margin:4px 0 12px; color:var(--muted);">
-            السعر الحالي: <strong>${escapeHtml(formatCurrency(quickFoundProduct.price, currency))}</strong>
+            السعر الحالي: <strong>${escapeHtml(formatCurrency(currentSyp, currency))}</strong>
           </p>
+          <div class="segmented" style="grid-template-columns:1fr 1fr; margin-bottom:10px;">
+            <button type="button" class="seg-btn ${quickPriceCurrency === 'usd' ? 'active' : ''}" data-quick-currency="usd">بالدولار ($)</button>
+            <button type="button" class="seg-btn ${quickPriceCurrency === 'syp' ? 'active' : ''}" data-quick-currency="syp">بالليرة (${escapeHtml(currency)})</button>
+          </div>
           <div class="field">
-            <label>السعر الجديد (${escapeHtml(currency)})</label>
-            <input id="quick-new-price" name="price" inputmode="decimal" required value="${escapeHtml(quickFoundProduct.price)}" />
+            <label id="quick-price-label">${quickPriceCurrency === 'usd' ? 'السعر الجديد بالدولار ($)' : `السعر الجديد بالليرة (${escapeHtml(currency)})`}</label>
+            <input id="quick-new-price" name="price" inputmode="decimal" required value="${escapeHtml(initialQuickVal)}" />
+            <small id="quick-price-hint" style="color:var(--primary-dark); font-weight:700; min-height:18px;"></small>
           </div>
           <button type="submit" class="btn btn-primary btn-full">حفظ السعر الجديد</button>
         </form>
@@ -346,17 +478,45 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
     const priceForm = target.querySelector('#quick-price-form');
     if (priceForm) {
+      const quickHint = priceForm.querySelector('#quick-price-hint');
+
+      function updateQuickHint() {
+        const val = parseNumber(priceInput.value);
+        if (val === null || val < 0) {
+          quickHint.textContent = '';
+          return;
+        }
+        quickHint.textContent =
+          quickPriceCurrency === 'usd'
+            ? `سيظهر بالليرة: ${formatCurrency(val * exchangeRate, currency)}`
+            : `يُحفظ أساسياً: ${Number((val / exchangeRate).toFixed(4))} $`;
+      }
+
+      priceInput.addEventListener('input', updateQuickHint);
+      updateQuickHint();
+
+      priceForm.querySelectorAll('[data-quick-currency]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextCurr = btn.dataset.quickCurrency;
+          if (nextCurr === quickPriceCurrency) return;
+          quickPriceCurrency = nextCurr;
+          render(rootContainer);
+        });
+      });
+
       priceForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
           const updated = updateProductRecord(
             quickFoundProduct,
-            { price: priceInput.value },
-            getState().products
+            { price: priceInput.value, priceInputCurrency: quickPriceCurrency },
+            getState().products,
+            exchangeRate
           );
           await store.saveProduct(updated);
           await refreshState();
-          notify(`تم تحديث سعر "${updated.name}" إلى ${formatCurrency(updated.price, currency)}`);
+          const updatedSyp = getProductSypPrice(updated, getState().settings);
+          notify(`تم تحديث سعر "${updated.name}" إلى ${formatCurrency(updatedSyp, currency)}`);
           quickFoundProduct = null;
           render(rootContainer);
         } catch (err) {
@@ -366,7 +526,10 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     }
   }
 
-  function renderBulkPriceView(target, products, currency, rootContainer) {
+  function renderBulkPriceView(target, products, settings, rootContainer) {
+    const currency = settings.currency || 'ل.س';
+    const exchangeRate = settings.exchangeRate || 15000;
+    const priceRounding = settings.priceRounding || 0;
     const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
     let preview = [];
     let previewError = '';
@@ -383,6 +546,8 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           mode: bulkDraft.mode,
           value: signedValue,
           roundTo: bulkDraft.roundTo,
+          exchangeRate,
+          priceRounding,
         });
       } catch (err) {
         previewError = err.message;
