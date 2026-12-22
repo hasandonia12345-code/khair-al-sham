@@ -55,6 +55,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   let searchQuery = '';
   let quickAddBarcode = null;
   let quickAddCurrency = 'usd';
+  let expandedSaleId = null;
 
   function render(container) {
     const { products, shifts, sales, settings } = getState();
@@ -537,24 +538,51 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
             : todaySales
                 .map((sale) => {
                   const isVoided = sale.status === 'voided';
+                  const isExpanded = expandedSaleId === sale.id;
                   return `
-                    <div class="product-item" style="${isVoided ? 'opacity:0.6;' : ''}">
-                      <div>
-                        <div class="product-name" style="${isVoided ? 'text-decoration:line-through;' : ''}">
-                          ${escapeHtml(formatCurrency(sale.totalSyp, currency))}
-                          ${isVoided ? '<span class="badge badge-warn">ملغاة</span>' : ''}
+                    <div class="product-item" data-toggle-sale="${escapeHtml(sale.id)}" style="flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; ${isVoided ? 'opacity:0.6;' : ''}">
+                      <div class="row" style="justify-content:space-between; align-items:center;">
+                        <div>
+                          <div class="product-name" style="${isVoided ? 'text-decoration:line-through;' : ''}">
+                            ${escapeHtml(formatCurrency(sale.totalSyp, currency))}
+                            ${isVoided ? '<span class="badge badge-warn">ملغاة</span>' : ''}
+                            <span style="font-size:0.8rem; color:var(--muted); margin-right:6px;">${isExpanded ? '▴ إخفاء' : '▾ التفاصيل'}</span>
+                          </div>
+                          <div class="product-meta">
+                            <span>${escapeHtml(sale.workerName)}</span>
+                            <span>•</span>
+                            <span>${escapeHtml(formatTime(sale.createdAt))}</span>
+                            <span>•</span>
+                            <span>${sale.items.length} مواد</span>
+                          </div>
                         </div>
-                        <div class="product-meta">
-                          <span>${escapeHtml(sale.workerName)}</span>
-                          <span>•</span>
-                          <span>${escapeHtml(formatTime(sale.createdAt))}</span>
-                          <span>•</span>
-                          <span>${sale.items.length} مواد</span>
-                        </div>
+                        ${
+                          !isVoided
+                            ? `<button type="button" class="btn btn-danger btn-sm" data-void-sale="${escapeHtml(sale.id)}">إلغاء وإرجاع</button>`
+                            : ''
+                        }
                       </div>
                       ${
-                        !isVoided
-                          ? `<button type="button" class="btn btn-danger btn-sm" data-void-sale="${escapeHtml(sale.id)}">إلغاء وإرجاع</button>`
+                        isExpanded
+                          ? `<div style="border-top:1px dashed var(--border); padding-top:8px; background:var(--surface-soft); border-radius:8px; padding:8px 10px;">
+                              ${sale.items
+                                .map(
+                                  (item) => `
+                                <div class="preview-row" style="padding:4px 0; font-size:0.9rem;">
+                                  <span>
+                                    <strong>${escapeHtml(item.name)}</strong>
+                                    <span style="color:var(--muted); font-size:0.82rem;"> (${escapeHtml(item.qty)} ${item.unit === 'kg' ? 'كغ' : 'قطعة'} × ${escapeHtml(formatCurrency(item.unitPriceSyp, currency))})</span>
+                                  </span>
+                                  <strong>${escapeHtml(formatCurrency(item.lineTotalSyp, currency))}</strong>
+                                </div>
+                              `
+                                )
+                                .join('')}
+                              <div class="preview-row" style="border-top:1px solid var(--border); margin-top:6px; padding-top:6px; font-size:0.85rem; color:var(--muted);">
+                                <span>المدفوع: ${escapeHtml(formatCurrency(sale.paidSyp ?? sale.totalSyp, currency))}</span>
+                                <span>الباقي: ${escapeHtml(formatCurrency(sale.changeSyp ?? 0, currency))}</span>
+                              </div>
+                            </div>`
                           : ''
                       }
                     </div>
@@ -565,8 +593,17 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       </div>
     `;
 
+    target.querySelectorAll('[data-toggle-sale]').forEach((card) => {
+      card.addEventListener('click', () => {
+        const id = card.dataset.toggleSale;
+        expandedSaleId = expandedSaleId === id ? null : id;
+        render(rootContainer);
+      });
+    });
+
     target.querySelectorAll('[data-void-sale]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
         const sale = sales.find((s) => s.id === btn.dataset.voidSale);
         if (!sale) return;
         if (!confirm(`هل تريد إلغاء هذه الفاتورة (${formatCurrency(sale.totalSyp, currency)}) وإرجاع الكميات للمخزون؟`)) {
