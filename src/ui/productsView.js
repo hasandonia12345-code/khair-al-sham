@@ -1,3 +1,4 @@
+import { openCameraScanner } from './cameraScanner.js';
 import { formatCurrency, parseNumber } from '../utils/format.js';
 import {
   createProductRecord,
@@ -168,6 +169,18 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const form = target.querySelector('#product-form');
     if (form) {
       const barcodeField = form.querySelector('input[name="barcode"]');
+      const scanFormBtn = form.querySelector('#btn-scan-form-barcode');
+      if (scanFormBtn && barcodeField) {
+        scanFormBtn.addEventListener('click', () => {
+          openCameraScanner({
+            onDetected: (code) => {
+              barcodeField.value = code;
+              notify('تمت قراءة الباركود: ' + code);
+            },
+            onError: (msg) => notify(msg, true),
+          });
+        });
+      }
       if (barcodeField) {
         barcodeField.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
@@ -326,8 +339,11 @@ export function createProductsView({ store, getState, refreshState, notify }) {
             <small id="form-price-hint" style="color:var(--primary-dark); font-weight:700; min-height:18px;"></small>
           </div>
           <div class="field">
-            <label>الباركود (اختياري — امسح بالجهاز)</label>
-            <input name="barcode" inputmode="numeric" placeholder="اتركه فارغاً للمواد بدون باركود" value="${escapeHtml(p.barcode)}" />
+            <label>الباركود (اختياري — أرقام أو أحرف)</label>
+            <div class="row" style="gap:6px;">
+              <input name="barcode" type="text" placeholder="امسح أو اكتب الباركود" value="${escapeHtml(p.barcode)}" />
+              <button type="button" id="btn-scan-form-barcode" class="btn btn-secondary" title="مسح بالكاميرا" style="white-space:nowrap;">📷 مسح</button>
+            </div>
           </div>
         </div>
         <div class="grid-2">
@@ -394,7 +410,8 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           امسح باركود المادة بالجهاز (أو اكتب الباركود واضغط Enter) لتعديل سعرها في ثانيتين.
         </p>
         <form id="quick-scan-form" class="row">
-          <input id="quick-barcode-input" inputmode="numeric" placeholder="امسح الباركود هنا..." autocomplete="off" />
+          <input id="quick-barcode-input" type="text" placeholder="امسح الباركود أو اكتبه..." autocomplete="off" />
+          <button type="button" id="btn-scan-quick-barcode" class="btn btn-secondary" title="مسح بالكاميرا">📷</button>
           <button type="submit" class="btn btn-primary">بحث</button>
         </form>
       </div>
@@ -430,6 +447,25 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       priceInput.select();
     } else {
       scanInput.focus();
+    }
+
+    const scanQuickBtn = target.querySelector('#btn-scan-quick-barcode');
+    if (scanQuickBtn) {
+      scanQuickBtn.addEventListener('click', () => {
+        openCameraScanner({
+          onDetected: (code) => {
+            const found = findProductByBarcode(products, code);
+            if (!found) {
+              quickFoundProduct = null;
+              notify('لم يتم العثور على مادة بالباركود: ' + code, true);
+            } else {
+              quickFoundProduct = found;
+            }
+            render(rootContainer);
+          },
+          onError: (msg) => notify(msg, true),
+        });
+      });
     }
 
     target.querySelector('#quick-scan-form').addEventListener('submit', (e) => {

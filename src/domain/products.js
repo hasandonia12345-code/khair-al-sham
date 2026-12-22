@@ -12,7 +12,7 @@ function roundUsd(value) {
 }
 
 function normalizeBarcode(raw) {
-  return normalizeDigits(raw).replace(/\s+/g, '');
+  return normalizeDigits(raw).replace(/\s+/g, '').toUpperCase();
 }
 
 function assertUniqueBarcode(barcode, existingProducts, ignoreId = null) {

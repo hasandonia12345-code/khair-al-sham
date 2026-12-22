@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khair-al-sham-v4';
+const CACHE_NAME = 'khair-al-sham-v5';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const STATIC_ASSETS = [
   './src/storage/db.js',
   './src/ui/productsView.js',
   './src/ui/salesView.js',
+  './src/ui/cameraScanner.js',
 ];
 
 self.addEventListener('install', (event) => {

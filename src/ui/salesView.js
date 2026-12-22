@@ -1,3 +1,4 @@
+import { openCameraScanner } from './cameraScanner.js';
 import { formatCurrency } from '../utils/format.js';
 import {
   findProductByBarcode,
@@ -158,6 +159,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       <div class="card">
         <form id="pos-scan-form" class="row">
           <input id="pos-barcode-input" type="search" placeholder="امسح الباركود أو ابحث باسم المادة..." value="${escapeHtml(searchQuery)}" autocomplete="off" />
+          <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary" title="مسح بالكاميرا">📷</button>
           <button type="submit" class="btn btn-primary" style="white-space:nowrap;">إضافة</button>
         </form>
         ${
@@ -245,6 +247,26 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
       }
     });
+
+    const scanPosBtn = target.querySelector('#btn-scan-pos-barcode');
+    if (scanPosBtn) {
+      scanPosBtn.addEventListener('click', () => {
+        openCameraScanner({
+          onDetected: (code) => {
+            const prod = findProductByBarcode(products, code);
+            if (!prod) {
+              notify('لم يتم العثور على مادة بالباركود: ' + code, true);
+              return;
+            }
+            cart = addItemToCart(cart, prod, exchangeRate, 1);
+            searchQuery = '';
+            notify('أُضيفت: ' + prod.name);
+            render(rootContainer);
+          },
+          onError: (msg) => notify(msg, true),
+        });
+      });
+    }
 
     target.querySelector('#pos-scan-form').addEventListener('submit', (e) => {
       e.preventDefault();

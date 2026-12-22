@@ -130,3 +130,14 @@ test('updateProductRecord updates price in SYP or USD while preserving all other
   assert.equal(updated.expiryDate, '2027-06-01');
   assert.equal(updated.barcode, '6210005');
 });
+
+test('alphanumeric barcodes with letters, hyphens, and Arabic digits are accepted and matched case-insensitively', () => {
+  const item = createProductRecord(
+    { name: 'بسكويت شوكولا', barcode: ' ab-٦٢١٠ ', price: 0.5, priceInputCurrency: 'usd' },
+    [],
+    RATE
+  );
+  assert.equal(item.barcode, 'AB-6210');
+  assert.equal(findProductByBarcode([item], 'AB-6210')?.id, item.id);
+  assert.equal(findProductByBarcode([item], 'ab-٦٢١٠')?.id, item.id);
+});
