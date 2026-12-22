@@ -6,7 +6,6 @@ import {
   searchProducts,
   getProductUsdPrice,
   getProductSypPrice,
-  applyBulkPriceChange,
 } from '../domain/products.js';
 
 function escapeHtml(str) {
@@ -34,80 +33,51 @@ function formatUsdInput(value) {
 }
 
 export function createProductsView({ store, getState, refreshState, notify }) {
-  let subTab = 'list'; // 'list' | 'quick-price' | 'bulk-price'
+  let subTab = 'list'; // 'list' | 'quick-price'
   let searchQuery = '';
   let editingProduct = null;
   let showForm = false;
   let formPriceCurrency = 'usd'; // 'usd' | 'syp'
   let quickFoundProduct = null;
   let quickPriceCurrency = 'usd'; // 'usd' | 'syp'
-  let bulkDraft = {
-    scope: 'all',
-    category: '',
-    direction: 'rise',
-    mode: 'percent',
-    amount: '',
-    roundTo: '0',
-  };
 
   function render(container) {
     const { products, settings } = getState();
     const currency = settings.currency || 'ل.س';
     const exchangeRate = settings.exchangeRate || 15000;
-    const priceRounding = settings.priceRounding || 0;
 
     container.innerHTML = `
       <form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
-        <div class="row-wrap" style="justify-content:space-between; align-items:flex-end;">
-          <div class="field" style="flex:1; min-width:160px; margin-bottom:0;">
+        <div class="row" style="align-items:flex-end;">
+          <div class="field" style="flex:1; margin-bottom:0;">
             <label for="daily-exchange-rate">سعر صرف الدولار اليوم (${escapeHtml(currency)})</label>
             <input id="daily-exchange-rate" inputmode="decimal" required value="${escapeHtml(exchangeRate)}" />
-          </div>
-          <div class="field" style="width:140px; margin-bottom:0;">
-            <label for="price-rounding-select">تقريب السعر</label>
-            <select id="price-rounding-select">
-              <option value="0" ${priceRounding === 0 ? 'selected' : ''}>بدون تقريب</option>
-              <option value="100" ${priceRounding === 100 ? 'selected' : ''}>أقرب 100</option>
-              <option value="500" ${priceRounding === 500 ? 'selected' : ''}>أقرب 500</option>
-              <option value="1000" ${priceRounding === 1000 ? 'selected' : ''}>أقرب 1000</option>
-            </select>
           </div>
           <button type="submit" class="btn btn-primary">تحديث</button>
         </div>
       </form>
 
-      <div class="segmented" role="tablist">
+      <div class="segmented" style="grid-template-columns:1fr 1fr;" role="tablist">
         <button type="button" class="seg-btn ${subTab === 'list' ? 'active' : ''}" data-subtab="list">قائمة المواد (${products.length})</button>
         <button type="button" class="seg-btn ${subTab === 'quick-price' ? 'active' : ''}" data-subtab="quick-price">تعديل سعر سريع</button>
-        <button type="button" class="seg-btn ${subTab === 'bulk-price' ? 'active' : ''}" data-subtab="bulk-price">تعديل أسعار السوق</button>
       </div>
       <div id="products-subview"></div>
     `;
 
     const rateForm = container.querySelector('#exchange-rate-bar');
     const rateInput = container.querySelector('#daily-exchange-rate');
-    const roundingSelect = container.querySelector('#price-rounding-select');
 
-    async function saveRateAndRounding() {
+    rateForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
       const nextRate = parseNumber(rateInput.value);
       if (nextRate === null || nextRate <= 0) {
         notify('يرجى إدخال سعر صرف صحيح أكبر من صفر', true);
         return;
       }
-      const nextRounding = parseNumber(roundingSelect.value) ?? 0;
-      await store.saveSettings({ exchangeRate: nextRate, priceRounding: nextRounding });
+      await store.saveSettings({ exchangeRate: nextRate });
       await refreshState();
       notify(`تم تحديث سعر الصرف إلى ${formatCurrency(nextRate, currency)}`);
       render(container);
-    }
-
-    rateForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      await saveRateAndRounding();
-    });
-
-    roundingSelect.addEventListener('change', async () => {
-      await saveRateAndRounding();
     });
 
     container.querySelectorAll('[data-subtab]').forEach((btn) => {
@@ -122,10 +92,8 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const subContainer = container.querySelector('#products-subview');
     if (subTab === 'list') {
       renderListView(subContainer, products, settings, container);
-    } else if (subTab === 'quick-price') {
-      renderQuickPriceView(subContainer, products, settings, container);
     } else {
-      renderBulkPriceView(subContainer, products, settings, container);
+      renderQuickPriceView(subContainer, products, settings, container);
     }
   }
 
@@ -156,7 +124,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
                 .map((p) => {
                   const unitLabel = p.unit === 'kg' ? 'كغ' : 'قطعة';
                   const lowStock = p.minStock > 0 && p.quantity <= p.minStock;
-                  const sypPrice = getProductSypPrice(p, settings);
+                  const sypPrice = getProductSypPrice(p, exchangeRate);
                   return `
                     <div class="product-item">
                       <div>
@@ -334,7 +302,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const initialPriceValue = product
       ? formPriceCurrency === 'usd'
         ? formatUsdInput(getProductUsdPrice(product, exchangeRate))
-        : String(getProductSypPrice(product, settings))
+        : String(getProductSypPrice(product, exchangeRate))
       : '';
 
     return `
@@ -412,7 +380,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
   function renderQuickPriceView(target, products, settings, rootContainer) {
     const currency = settings.currency || 'ل.س';
     const exchangeRate = settings.exchangeRate || 15000;
-    const currentSyp = quickFoundProduct ? getProductSypPrice(quickFoundProduct, settings) : 0;
+    const currentSyp = quickFoundProduct ? getProductSypPrice(quickFoundProduct, exchangeRate) : 0;
     const initialQuickVal = quickFoundProduct
       ? quickPriceCurrency === 'usd'
         ? formatUsdInput(getProductUsdPrice(quickFoundProduct, exchangeRate))
@@ -515,197 +483,13 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           );
           await store.saveProduct(updated);
           await refreshState();
-          const updatedSyp = getProductSypPrice(updated, getState().settings);
+          const updatedSyp = getProductSypPrice(updated, getState().settings.exchangeRate);
           notify(`تم تحديث سعر "${updated.name}" إلى ${formatCurrency(updatedSyp, currency)}`);
           quickFoundProduct = null;
           render(rootContainer);
         } catch (err) {
           notify(err.message, true);
         }
-      });
-    }
-  }
-
-  function renderBulkPriceView(target, products, settings, rootContainer) {
-    const currency = settings.currency || 'ل.س';
-    const exchangeRate = settings.exchangeRate || 15000;
-    const priceRounding = settings.priceRounding || 0;
-    const categories = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
-    let preview = [];
-    let previewError = '';
-
-    if (bulkDraft.amount !== '') {
-      try {
-        const signedValue =
-          bulkDraft.direction === 'drop'
-            ? `-${String(bulkDraft.amount).replace(/^-/, '')}`
-            : String(bulkDraft.amount).replace(/^-/, '');
-        preview = applyBulkPriceChange(products, {
-          scope: bulkDraft.scope,
-          category: bulkDraft.category,
-          mode: bulkDraft.mode,
-          value: signedValue,
-          roundTo: bulkDraft.roundTo,
-          exchangeRate,
-          priceRounding,
-        });
-      } catch (err) {
-        previewError = err.message;
-      }
-    }
-
-    target.innerHTML = `
-      <div class="card">
-        <h2 class="card-title">تعديل أسعار السوق (ارتفاع / انخفاض جماعي)</h2>
-        <div class="grid-2">
-          <div class="field">
-            <label>نطاق التعديل</label>
-            <select id="bulk-scope">
-              <option value="all" ${bulkDraft.scope === 'all' ? 'selected' : ''}>كل المواد (${products.length})</option>
-              <option value="category" ${bulkDraft.scope === 'category' ? 'selected' : ''}>تصنيف محدد</option>
-            </select>
-          </div>
-          ${
-            bulkDraft.scope === 'category'
-              ? `
-            <div class="field">
-              <label>اختر التصنيف</label>
-              <select id="bulk-category">
-                <option value="">-- اختر --</option>
-                ${categories
-                  .map(
-                    (c) =>
-                      `<option value="${escapeHtml(c)}" ${bulkDraft.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`
-                  )
-                  .join('')}
-              </select>
-            </div>
-          `
-              : `
-            <div class="field">
-              <label>التقريب لأقرب</label>
-              <select id="bulk-round">
-                <option value="0" ${bulkDraft.roundTo === '0' ? 'selected' : ''}>بدون تقريب</option>
-                <option value="100" ${bulkDraft.roundTo === '100' ? 'selected' : ''}>100 ${escapeHtml(currency)}</option>
-                <option value="500" ${bulkDraft.roundTo === '500' ? 'selected' : ''}>500 ${escapeHtml(currency)}</option>
-                <option value="1000" ${bulkDraft.roundTo === '1000' ? 'selected' : ''}>1000 ${escapeHtml(currency)}</option>
-              </select>
-            </div>
-          `
-          }
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label>الاتجاه</label>
-            <select id="bulk-direction">
-              <option value="rise" ${bulkDraft.direction === 'rise' ? 'selected' : ''}>ارتفاع الأسعار (+)</option>
-              <option value="drop" ${bulkDraft.direction === 'drop' ? 'selected' : ''}>انخفاض الأسعار (-)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>طريقة الحساب</label>
-            <select id="bulk-mode">
-              <option value="percent" ${bulkDraft.mode === 'percent' ? 'selected' : ''}>نسبة مئوية (%)</option>
-              <option value="fixed" ${bulkDraft.mode === 'fixed' ? 'selected' : ''}>مبلغ ثابت (${escapeHtml(currency)})</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label>القيمة ${bulkDraft.mode === 'percent' ? '(%)' : `(${escapeHtml(currency)})`}</label>
-            <input id="bulk-amount" inputmode="decimal" placeholder="${bulkDraft.mode === 'percent' ? 'مثال: 10' : 'مثال: 1000'}" value="${escapeHtml(bulkDraft.amount)}" />
-          </div>
-          ${
-            bulkDraft.scope === 'category'
-              ? `
-            <div class="field">
-              <label>التقريب لأقرب</label>
-              <select id="bulk-round">
-                <option value="0" ${bulkDraft.roundTo === '0' ? 'selected' : ''}>بدون تقريب</option>
-                <option value="100" ${bulkDraft.roundTo === '100' ? 'selected' : ''}>100 ${escapeHtml(currency)}</option>
-                <option value="500" ${bulkDraft.roundTo === '500' ? 'selected' : ''}>500 ${escapeHtml(currency)}</option>
-                <option value="1000" ${bulkDraft.roundTo === '1000' ? 'selected' : ''}>1000 ${escapeHtml(currency)}</option>
-              </select>
-            </div>
-          `
-              : ''
-          }
-        </div>
-
-        ${previewError ? `<p style="color:var(--danger); font-weight:700;">${escapeHtml(previewError)}</p>` : ''}
-
-        ${
-          preview.length > 0
-            ? `
-          <div style="margin-top:8px;">
-            <strong>معاينة التعديل (${preview.length} مادة):</strong>
-            <div class="preview-list">
-              ${preview
-                .map(
-                  (row) => `
-                <div class="preview-row">
-                  <span>${escapeHtml(row.product.name)}</span>
-                  <span>${escapeHtml(formatCurrency(row.oldPrice, currency))} ← <strong>${escapeHtml(formatCurrency(row.newPrice, currency))}</strong></span>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-            <button type="button" id="btn-apply-bulk" class="btn btn-primary btn-full">اعتماد وتحديث ${preview.length} مادة</button>
-          </div>
-        `
-            : `<p style="color:var(--muted); font-size:0.88rem;">أدخل قيمة التعديل لمعاينة الأسعار الجديدة قبل اعتمادها.</p>`
-        }
-      </div>
-    `;
-
-    target.querySelector('#bulk-scope').addEventListener('change', (e) => {
-      bulkDraft.scope = e.target.value;
-      render(rootContainer);
-    });
-    const catSelect = target.querySelector('#bulk-category');
-    if (catSelect) {
-      catSelect.addEventListener('change', (e) => {
-        bulkDraft.category = e.target.value;
-        render(rootContainer);
-      });
-    }
-    target.querySelector('#bulk-direction').addEventListener('change', (e) => {
-      bulkDraft.direction = e.target.value;
-      render(rootContainer);
-    });
-    target.querySelector('#bulk-mode').addEventListener('change', (e) => {
-      bulkDraft.mode = e.target.value;
-      render(rootContainer);
-    });
-    const roundSelect = target.querySelector('#bulk-round');
-    if (roundSelect) {
-      roundSelect.addEventListener('change', (e) => {
-        bulkDraft.roundTo = e.target.value;
-        render(rootContainer);
-      });
-    }
-    const amountInput = target.querySelector('#bulk-amount');
-    amountInput.addEventListener('input', (e) => {
-      bulkDraft.amount = e.target.value;
-      render(rootContainer);
-      const next = rootContainer.querySelector('#bulk-amount');
-      if (next) {
-        next.focus();
-        next.setSelectionRange(next.value.length, next.value.length);
-      }
-    });
-
-    const applyBtn = target.querySelector('#btn-apply-bulk');
-    if (applyBtn) {
-      applyBtn.addEventListener('click', async () => {
-        await store.saveProducts(preview.map((r) => r.product));
-        await refreshState();
-        notify(`تم تحديث أسعار ${preview.length} مادة بنجاح`);
-        bulkDraft.amount = '';
-        render(rootContainer);
       });
     }
   }

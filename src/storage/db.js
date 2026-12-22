@@ -1,11 +1,20 @@
 const DEFAULT_SETTINGS = {
   currency: 'ل.س',
   exchangeRate: 15000,
-  priceRounding: 0,
 };
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
+}
+
+function sanitizeSettings(raw = {}) {
+  return {
+    currency: raw.currency || DEFAULT_SETTINGS.currency,
+    exchangeRate:
+      typeof raw.exchangeRate === 'number' && raw.exchangeRate > 0
+        ? raw.exchangeRate
+        : DEFAULT_SETTINGS.exchangeRate,
+  };
 }
 
 export function createMemoryStore() {
@@ -37,7 +46,7 @@ export function createMemoryStore() {
     },
 
     async saveSettings(nextSettings) {
-      settings = { ...DEFAULT_SETTINGS, ...settings, ...nextSettings };
+      settings = sanitizeSettings({ ...settings, ...nextSettings });
       return clone(settings);
     },
   };
@@ -120,7 +129,7 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
         const tx = db.transaction('settings', 'readonly');
         const req = tx.objectStore('settings').get('app');
         req.onsuccess = () => {
-          resolve({ ...DEFAULT_SETTINGS, ...(req.result?.value || {}) });
+          resolve(sanitizeSettings(req.result?.value || {}));
         };
         req.onerror = () => reject(req.error);
       });
@@ -128,7 +137,7 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
 
     async saveSettings(nextSettings) {
       const current = await this.getSettings();
-      const merged = { ...DEFAULT_SETTINGS, ...current, ...nextSettings };
+      const merged = sanitizeSettings({ ...current, ...nextSettings });
       await runTx(db, 'settings', 'readwrite', (store) =>
         store.put({ key: 'app', value: merged })
       );

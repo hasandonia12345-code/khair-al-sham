@@ -6,7 +6,6 @@ import {
   findProductByBarcode,
   searchProducts,
   getProductSypPrice,
-  applyBulkPriceChange,
 } from '../src/domain/products.js';
 
 const RATE = 15000;
@@ -31,7 +30,7 @@ test('createProductRecord stores priceUsd from USD or SYP input, normalizes Arab
   assert.equal(fromUsd.name, 'جبنة بيضاء');
   assert.equal(fromUsd.barcode, '6210001');
   assert.equal(fromUsd.priceUsd, 1.5);
-  assert.equal(getProductSypPrice(fromUsd, { exchangeRate: RATE, priceRounding: 0 }), 22500);
+  assert.equal(getProductSypPrice(fromUsd, RATE), 22500);
   assert.equal(fromUsd.quantity, 0.5);
   assert.equal(fromUsd.unit, 'kg');
   assert.equal(fromUsd.costPrice, null);
@@ -49,22 +48,20 @@ test('createProductRecord stores priceUsd from USD or SYP input, normalizes Arab
   );
 
   assert.equal(fromSyp.priceUsd, 2);
-  assert.equal(getProductSypPrice(fromSyp, { exchangeRate: RATE, priceRounding: 0 }), 30000);
+  assert.equal(getProductSypPrice(fromSyp, RATE), 30000);
 });
 
-test('getProductSypPrice reflects daily exchange rate changes immediately and applies optional rounding only when enabled', () => {
+test('getProductSypPrice reflects daily exchange rate changes immediately with exact integer SYP value', () => {
   const product = createProductRecord(
     { name: 'رز بسمتي', barcode: '6210003', price: '1.15', priceInputCurrency: 'usd' },
     [],
     13500
   );
 
-  // Exact (default priceRounding: 0): 1.15 * 13500 = 15525
-  assert.equal(getProductSypPrice(product, { exchangeRate: 13500, priceRounding: 0 }), 15525);
-  // Optional rounding to 500: 15525 -> 15500
-  assert.equal(getProductSypPrice(product, { exchangeRate: 13500, priceRounding: 500 }), 15500);
+  // Exact value without rounding step: 1.15 * 13500 = 15525
+  assert.equal(getProductSypPrice(product, 13500), 15525);
   // Exchange rate rises to 14000: 1.15 * 14000 = 16100
-  assert.equal(getProductSypPrice(product, { exchangeRate: 14000, priceRounding: 0 }), 16100);
+  assert.equal(getProductSypPrice(product, 14000), 16100);
 });
 
 test('createProductRecord rejects duplicate non-empty barcode but allows multiple empty barcodes', () => {
@@ -125,44 +122,11 @@ test('updateProductRecord updates price in SYP or USD while preserving all other
     RATE
   );
   assert.equal(updated.priceUsd, 2.5);
-  assert.equal(getProductSypPrice(updated, { exchangeRate: RATE, priceRounding: 0 }), 37500);
+  assert.equal(getProductSypPrice(updated, RATE), 37500);
   assert.equal(updated.quantity, 12);
   assert.equal(updated.minStock, 3);
   assert.equal(updated.category, 'مشروبات');
   assert.equal(updated.costPrice, 26000);
   assert.equal(updated.expiryDate, '2027-06-01');
   assert.equal(updated.barcode, '6210005');
-});
-
-test('applyBulkPriceChange adjusts priceUsd for percentage rise and clamps fixed SYP drops to 0', () => {
-  const p1 = createProductRecord({ name: 'حليب', barcode: '101', price: 1, priceInputCurrency: 'usd', category: 'ألبان' }, [], 10000);
-  const p2 = createProductRecord({ name: 'معكرونة', barcode: '102', price: 0.7, priceInputCurrency: 'usd', category: 'بقوليات' }, [p1], 10000);
-
-  const riseChanges = applyBulkPriceChange([p1, p2], {
-    scope: 'category',
-    category: 'ألبان',
-    mode: 'percent',
-    value: '12',
-    roundTo: 500,
-    exchangeRate: 10000,
-  });
-
-  assert.equal(riseChanges.length, 1);
-  assert.equal(riseChanges[0].oldPrice, 10000);
-  // 10000 * 1.12 = 11200 -> rounded to nearest 500 = 11000 -> priceUsd = 1.1
-  assert.equal(riseChanges[0].newPrice, 11000);
-  assert.equal(riseChanges[0].product.priceUsd, 1.1);
-
-  const dropChanges = applyBulkPriceChange([p1, p2], {
-    scope: 'all',
-    mode: 'fixed',
-    value: '-50000',
-    roundTo: 0,
-    exchangeRate: 10000,
-  });
-
-  assert.equal(dropChanges.length, 2);
-  assert.equal(dropChanges[0].newPrice, 0);
-  assert.equal(dropChanges[0].product.priceUsd, 0);
-  assert.equal(dropChanges[1].newPrice, 0);
 });

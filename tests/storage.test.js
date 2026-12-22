@@ -31,18 +31,16 @@ test('createMemoryStore handles product CRUD and batch updates', async () => {
   assert.equal(items[0].id, p2.id);
 });
 
-test('createMemoryStore returns default SYP, exchangeRate, and priceRounding settings and persists updates', async () => {
+test('createMemoryStore returns default SYP and exchangeRate settings without priceRounding', async () => {
   const store = createMemoryStore();
   assert.deepEqual(await store.getSettings(), {
     currency: 'ل.س',
     exchangeRate: 15000,
-    priceRounding: 0,
   });
 
-  await store.saveSettings({ exchangeRate: 13500, priceRounding: 500 });
+  await store.saveSettings({ exchangeRate: 13500 });
   assert.deepEqual(await store.getSettings(), {
     currency: 'ل.س',
     exchangeRate: 13500,
-    priceRounding: 500,
   });
 });

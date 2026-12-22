@@ -7,13 +7,6 @@ function generateId() {
   return `prod_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-function roundToStep(value, step) {
-  if (!step || step <= 0) {
-    return Math.round(value);
-  }
-  return Math.round(value / step) * step;
-}
-
 function roundUsd(value) {
   return Math.round(value * 1_000_000) / 1_000_000;
 }
@@ -46,18 +39,18 @@ export function getProductUsdPrice(product, exchangeRate = 15000) {
   if (typeof product?.priceUsd === 'number' && Number.isFinite(product.priceUsd)) {
     return product.priceUsd;
   }
-  // Backward compatibility for legacy records stored with SYP `price` only
   const legacySyp = parseNumber(product?.price) ?? 0;
   const safeRate = exchangeRate > 0 ? exchangeRate : 15000;
   return roundUsd(legacySyp / safeRate);
 }
 
-export function getProductSypPrice(product, settings = {}) {
-  const exchangeRate = parseNumber(settings.exchangeRate ?? 15000) ?? 15000;
-  const priceRounding = parseNumber(settings.priceRounding ?? 0) ?? 0;
-  const usd = getProductUsdPrice(product, exchangeRate);
-  const rawSyp = usd * exchangeRate;
-  return Math.max(0, roundToStep(rawSyp, priceRounding));
+export function getProductSypPrice(product, exchangeRate = 15000) {
+  const rate =
+    typeof exchangeRate === 'object' && exchangeRate !== null
+      ? parseNumber(exchangeRate.exchangeRate ?? 15000) ?? 15000
+      : parseNumber(exchangeRate) ?? 15000;
+  const usd = getProductUsdPrice(product, rate);
+  return Math.max(0, Math.round(usd * rate));
 }
 
 export function createProductRecord(input, existingProducts = [], exchangeRate = 15000) {
@@ -197,50 +190,5 @@ export function searchProducts(products, query) {
       category.includes(normalizedQuery) ||
       barcode.includes(normalizedQuery)
     );
-  });
-}
-
-export function applyBulkPriceChange(products, options) {
-  const scope = options?.scope === 'category' ? 'category' : 'all';
-  const category = String(options?.category ?? '').trim();
-  const mode = options?.mode === 'fixed' ? 'fixed' : 'percent';
-  const value = parseNumber(options?.value);
-  const roundTo = parseNumber(options?.roundTo ?? 0) ?? 0;
-  const exchangeRate = getSafeExchangeRate(options?.exchangeRate ?? 15000);
-  const priceRounding = parseNumber(options?.priceRounding ?? 0) ?? 0;
-
-  if (value === null) {
-    throw new Error('قيمة التعديل يجب أن تكون رقماً صالحاً');
-  }
-
-  const targets = products.filter((item) => {
-    if (scope === 'category') {
-      return item.category === category;
-    }
-    return true;
-  });
-
-  const now = new Date().toISOString();
-
-  return targets.map((item) => {
-    const oldPrice = getProductSypPrice(item, { exchangeRate, priceRounding });
-    const rawNewSyp =
-      mode === 'percent'
-        ? oldPrice * (1 + value / 100)
-        : oldPrice + value;
-
-    const newPrice = Math.max(0, roundToStep(rawNewSyp, roundTo));
-    const newPriceUsd = roundUsd(newPrice / exchangeRate);
-
-    return {
-      oldPrice,
-      newPrice,
-      product: {
-        ...item,
-        priceUsd: newPriceUsd,
-        price: newPrice,
-        updatedAt: now,
-      },
-    };
   });
 }

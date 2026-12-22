@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khair-al-sham-v2';
+const CACHE_NAME = 'khair-al-sham-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',
