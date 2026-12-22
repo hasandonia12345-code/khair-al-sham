@@ -1,0 +1,11 @@
+{
+  "name": "خير الشام - إدارة السوبرماركت",
+  "short_name": "خير الشام",
+  "description": "تطبيق بسيط يعمل بدون إنترنت لإدارة السوبرماركت والمواد الغذائية",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f8f7",
+  "theme_color": "#146c43"
+}
