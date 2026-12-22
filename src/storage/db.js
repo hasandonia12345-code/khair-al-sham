@@ -19,6 +19,8 @@ function sanitizeSettings(raw = {}) {
 
 export function createMemoryStore() {
   const products = new Map();
+  const shifts = new Map();
+  const sales = new Map();
   let settings = { ...DEFAULT_SETTINGS };
 
   return {
@@ -41,6 +43,24 @@ export function createMemoryStore() {
       products.delete(id);
     },
 
+    async listShifts() {
+      return Array.from(shifts.values()).map(clone);
+    },
+
+    async saveShift(shift) {
+      shifts.set(shift.id, clone(shift));
+      return clone(shift);
+    },
+
+    async listSales() {
+      return Array.from(sales.values()).map(clone);
+    },
+
+    async saveSale(sale) {
+      sales.set(sale.id, clone(sale));
+      return clone(sale);
+    },
+
     async getSettings() {
       return clone(settings);
     },
@@ -54,7 +74,7 @@ export function createMemoryStore() {
 
 function openDatabase(dbName) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 1);
+    const request = indexedDB.open(dbName, 2);
 
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -63,6 +83,12 @@ function openDatabase(dbName) {
       }
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('shifts')) {
+        db.createObjectStore('shifts', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('sales')) {
+        db.createObjectStore('sales', { keyPath: 'id' });
       }
     };
 
@@ -90,6 +116,15 @@ function runTx(db, storeName, mode, executor) {
   });
 }
 
+function getAll(db, storeName) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
 export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
   if (typeof indexedDB === 'undefined') {
     return createMemoryStore();
@@ -99,12 +134,7 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
 
   return {
     async listProducts() {
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction('products', 'readonly');
-        const req = tx.objectStore('products').getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error);
-      });
+      return getAll(db, 'products');
     },
 
     async saveProduct(product) {
@@ -122,6 +152,24 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
 
     async deleteProduct(id) {
       await runTx(db, 'products', 'readwrite', (store) => store.delete(id));
+    },
+
+    async listShifts() {
+      return getAll(db, 'shifts');
+    },
+
+    async saveShift(shift) {
+      await runTx(db, 'shifts', 'readwrite', (store) => store.put(shift));
+      return clone(shift);
+    },
+
+    async listSales() {
+      return getAll(db, 'sales');
+    },
+
+    async saveSale(sale) {
+      await runTx(db, 'sales', 'readwrite', (store) => store.put(sale));
+      return clone(sale);
     },
 
     async getSettings() {

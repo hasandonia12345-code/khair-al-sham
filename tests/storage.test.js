@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryStore } from '../src/storage/db.js';
 import { createProductRecord } from '../src/domain/products.js';
+import { openShift } from '../src/domain/shifts.js';
+import { addItemToCart, createSaleRecord } from '../src/domain/sales.js';
 
 test('createMemoryStore handles product CRUD and batch updates', async () => {
   const store = createMemoryStore();
@@ -43,4 +45,21 @@ test('createMemoryStore returns default SYP and exchangeRate settings without pr
     currency: 'ل.س',
     exchangeRate: 13500,
   });
+});
+
+test('createMemoryStore persists shifts and sales records', async () => {
+  const store = createMemoryStore();
+  assert.deepEqual(await store.listShifts(), []);
+  assert.deepEqual(await store.listSales(), []);
+
+  const shift = openShift('أحمد', []);
+  await store.saveShift(shift);
+  assert.equal((await store.listShifts()).length, 1);
+
+  const p = createProductRecord({ name: 'سكر', barcode: '9001', price: 1, priceInputCurrency: 'usd' }, [], 15000);
+  const sale = createSaleRecord({ cart: addItemToCart([], p, 15000), shift, paidSyp: '20000', exchangeRate: 15000 });
+  await store.saveSale(sale);
+  const savedSales = await store.listSales();
+  assert.equal(savedSales.length, 1);
+  assert.equal(savedSales[0].totalSyp, 15000);
 });
