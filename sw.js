@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khair-al-sham-v10';
+const CACHE_NAME = 'khair-al-sham-v11';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -12,10 +12,12 @@ const STATIC_ASSETS = [
   './src/domain/shifts.js',
   './src/domain/sales.js',
   './src/domain/shortages.js',
+  './src/domain/debts.js',
   './src/storage/db.js',
   './src/ui/productsView.js',
   './src/ui/salesView.js',
   './src/ui/shortagesView.js',
+  './src/ui/debtsView.js',
   './src/ui/cameraScanner.js',
 ];
 

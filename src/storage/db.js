@@ -22,6 +22,8 @@ export function createMemoryStore() {
   const shifts = new Map();
   const sales = new Map();
   const shortages = new Map();
+  const customers = new Map();
+  const debtEntries = new Map();
   let settings = { ...DEFAULT_SETTINGS };
 
   return {
@@ -75,6 +77,32 @@ export function createMemoryStore() {
       shortages.delete(id);
     },
 
+    async listCustomers() {
+      return Array.from(customers.values()).map(clone);
+    },
+
+    async saveCustomer(customer) {
+      customers.set(customer.id, clone(customer));
+      return clone(customer);
+    },
+
+    async deleteCustomer(id) {
+      customers.delete(id);
+    },
+
+    async listDebtEntries() {
+      return Array.from(debtEntries.values()).map(clone);
+    },
+
+    async saveDebtEntry(entry) {
+      debtEntries.set(entry.id, clone(entry));
+      return clone(entry);
+    },
+
+    async deleteDebtEntry(id) {
+      debtEntries.delete(id);
+    },
+
     async getSettings() {
       return clone(settings);
     },
@@ -88,7 +116,7 @@ export function createMemoryStore() {
 
 function openDatabase(dbName) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 3);
+    const request = indexedDB.open(dbName, 4);
 
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -106,6 +134,12 @@ function openDatabase(dbName) {
       }
       if (!db.objectStoreNames.contains('shortages')) {
         db.createObjectStore('shortages', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('customers')) {
+        db.createObjectStore('customers', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('debtEntries')) {
+        db.createObjectStore('debtEntries', { keyPath: 'id' });
       }
     };
 
@@ -200,6 +234,32 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
 
     async deleteShortage(id) {
       await runTx(db, 'shortages', 'readwrite', (store) => store.delete(id));
+    },
+
+    async listCustomers() {
+      return getAll(db, 'customers');
+    },
+
+    async saveCustomer(customer) {
+      await runTx(db, 'customers', 'readwrite', (store) => store.put(customer));
+      return clone(customer);
+    },
+
+    async deleteCustomer(id) {
+      await runTx(db, 'customers', 'readwrite', (store) => store.delete(id));
+    },
+
+    async listDebtEntries() {
+      return getAll(db, 'debtEntries');
+    },
+
+    async saveDebtEntry(entry) {
+      await runTx(db, 'debtEntries', 'readwrite', (store) => store.put(entry));
+      return clone(entry);
+    },
+
+    async deleteDebtEntry(id) {
+      await runTx(db, 'debtEntries', 'readwrite', (store) => store.delete(id));
     },
 
     async getSettings() {

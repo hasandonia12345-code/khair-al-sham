@@ -93,3 +93,48 @@ test('calculateCartTotals reports shortfallSyp and createSaleRecord rejects cash
     /أقل من الإجمالي/
   );
 });
+
+test('createSaleRecord supports full and partial credit sales and summarizeSales separates cashSyp and creditSyp', () => {
+  const shift = openShift('أحمد', []);
+  const oil = createProductRecord({ name: 'زيت', barcode: '1010', price: 2, priceInputCurrency: 'usd' }, [], RATE);
+  const cart = addItemToCart([], oil, RATE); // 30000 SYP
+
+  assert.throws(
+    () => createSaleRecord({ cart, shift, paidSyp: '', exchangeRate: RATE, paymentMethod: 'credit' }),
+    /اختيار زبون/
+  );
+
+  // Full credit sale (empty paidSyp => 0 paid, 30000 debt)
+  const fullCredit = createSaleRecord({
+    cart,
+    shift,
+    paidSyp: '',
+    exchangeRate: RATE,
+    paymentMethod: 'credit',
+    customerId: 'cust_1',
+    customerName: 'أبو علي',
+  });
+  assert.equal(fullCredit.paymentMethod, 'credit');
+  assert.equal(fullCredit.paidSyp, 0);
+  assert.equal(fullCredit.debtAmountSyp, 30000);
+  assert.equal(fullCredit.customerName, 'أبو علي');
+
+  // Partial credit sale (10000 paid cash, 20000 debt)
+  const partialCredit = createSaleRecord({
+    cart,
+    shift,
+    paidSyp: '10000',
+    exchangeRate: RATE,
+    paymentMethod: 'credit',
+    customerId: 'cust_1',
+    customerName: 'أبو علي',
+  });
+  assert.equal(partialCredit.paidSyp, 10000);
+  assert.equal(partialCredit.debtAmountSyp, 20000);
+
+  const cashSale = createSaleRecord({ cart, shift, paidSyp: '50000', exchangeRate: RATE });
+  const summary = summarizeSales([fullCredit, partialCredit, cashSale]);
+  assert.equal(summary.totalSyp, 90000);
+  assert.equal(summary.cashSyp, 40000); // 0 + 10000 + 30000
+  assert.equal(summary.creditSyp, 50000); // 30000 + 20000 + 0
+});

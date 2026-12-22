@@ -21,6 +21,10 @@ import {
   voidSaleRecord,
   summarizeSales,
 } from '../domain/sales.js';
+import {
+  createCustomerRecord,
+  createDebtEntryRecord,
+} from '../domain/debts.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -52,13 +56,16 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   let subTab = 'pos'; // 'pos' | 'summary'
   let cart = [];
   let paidSyp = '';
+  let paymentMethod = 'cash'; // 'cash' | 'credit'
+  let selectedCustomerId = '';
+  let showQuickCustomer = false;
   let searchQuery = '';
   let quickAddBarcode = null;
   let quickAddCurrency = 'usd';
   let expandedSaleId = null;
 
   function render(container) {
-    const { products, shifts, sales, settings } = getState();
+    const { products, shifts, sales, customers = [], debtEntries = [], settings } = getState();
     const activeShift = getActiveShift(shifts);
     const currency = settings.currency || 'ل.س';
     const exchangeRate = settings.exchangeRate || 15000;
@@ -82,9 +89,9 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
     const sub = container.querySelector('#sales-subview');
     if (subTab === 'pos') {
-      renderPosView(sub, { products, shifts, sales, activeShift, currency, exchangeRate }, container);
+      renderPosView(sub, { products, shifts, sales, customers, activeShift, currency, exchangeRate }, container);
     } else {
-      renderSummaryView(sub, { products, shifts, sales, todaySummary, todayPrefix, currency }, container);
+      renderSummaryView(sub, { products, shifts, sales, debtEntries, todaySummary, todayPrefix, currency }, container);
     }
   }
 
@@ -92,6 +99,14 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     const labelEl = target.querySelector('#pos-change-label');
     const changeBox = target.querySelector('#pos-change-value');
     if (!changeBox) return;
+
+    if (paymentMethod === 'credit') {
+      if (labelEl) labelEl.textContent = 'يُسجّل ديناً على الزبون';
+      changeBox.textContent = formatCurrency(totals.debtAmountSyp, currency);
+      changeBox.style.background = totals.debtAmountSyp > 0 ? '#fff3e0' : 'var(--surface-soft)';
+      changeBox.style.color = totals.debtAmountSyp > 0 ? '#e65100' : 'var(--primary-dark)';
+      return;
+    }
 
     if (totals.shortfallSyp > 0) {
       if (labelEl) labelEl.textContent = 'المبلغ الناقص';
@@ -107,7 +122,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   }
 
   function renderPosView(target, ctx, rootContainer) {
-    const { products, shifts, sales, activeShift, currency, exchangeRate } = ctx;
+    const { products, shifts, sales, customers, activeShift, currency, exchangeRate } = ctx;
 
     if (!activeShift) {
       const knownWorkers = getKnownWorkers(shifts);
@@ -160,10 +175,40 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       return;
     }
 
-    const totals = calculateCartTotals(cart, paidSyp);
+    const totals = calculateCartTotals(cart, paidSyp, paymentMethod);
     const searchMatches = searchQuery ? searchProducts(products, searchQuery).slice(0, 6) : [];
     const shiftSales = sales.filter((s) => s.shiftId === activeShift.id && s.status !== 'voided');
     const shiftTotalSyp = shiftSales.reduce((sum, s) => sum + (s.totalSyp || 0), 0);
+    const sortedCustomers = [...customers].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+
+    const boxBg =
+      paymentMethod === 'credit'
+        ? totals.debtAmountSyp > 0
+          ? '#fff3e0'
+          : 'var(--surface-soft)'
+        : totals.shortfallSyp > 0
+          ? '#ffebee'
+          : 'var(--surface-soft)';
+    const boxColor =
+      paymentMethod === 'credit'
+        ? totals.debtAmountSyp > 0
+          ? '#e65100'
+          : 'var(--primary-dark)'
+        : totals.shortfallSyp > 0
+          ? '#b71c1c'
+          : 'var(--primary-dark)';
+    const boxLabel =
+      paymentMethod === 'credit'
+        ? 'يُسجّل ديناً على الزبون'
+        : totals.shortfallSyp > 0
+          ? 'المبلغ الناقص'
+          : 'الباقي للزبون';
+    const boxAmount =
+      paymentMethod === 'credit'
+        ? totals.debtAmountSyp
+        : totals.shortfallSyp > 0
+          ? totals.shortfallSyp
+          : totals.changeSyp;
 
     target.innerHTML = `
       <div class="card" style="background:var(--surface-soft); border-color:#b7d7c5; padding:10px 14px;">
@@ -270,27 +315,61 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
             <span style="font-size:1.05rem; font-weight:700;">الإجمالي:</span>
             <span class="price-tag" style="font-size:1.35rem;">${escapeHtml(formatCurrency(totals.totalSyp, currency))}</span>
           </div>
+
+          <div class="segmented" style="grid-template-columns:1fr 1fr; margin-bottom:10px;">
+            <button type="button" class="seg-btn ${paymentMethod === 'cash' ? 'active' : ''}" data-pay-method="cash">نقداً</button>
+            <button type="button" class="seg-btn ${paymentMethod === 'credit' ? 'active' : ''}" data-pay-method="credit">على الحساب (دين)</button>
+          </div>
+
+          ${
+            paymentMethod === 'credit'
+              ? `<div class="field" style="margin-bottom:10px;">
+                  <label for="pos-customer-select">اختر الزبون *</label>
+                  <div class="row">
+                    <select id="pos-customer-select" style="flex:1;">
+                      <option value="">-- اختر زبوناً --</option>
+                      ${sortedCustomers
+                        .map(
+                          (c) =>
+                            `<option value="${escapeHtml(c.id)}" ${selectedCustomerId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+                        )
+                        .join('')}
+                    </select>
+                    <button type="button" id="btn-pos-quick-customer" class="btn btn-secondary" style="white-space:nowrap;">+ زبون</button>
+                  </div>
+                </div>
+                ${
+                  showQuickCustomer
+                    ? `<div class="row" style="margin-bottom:10px; padding:8px; background:var(--surface-soft); border-radius:10px;">
+                        <input id="pos-new-cust-name" placeholder="اسم الزبون الجديد..." autocomplete="off" />
+                        <button type="button" id="btn-save-pos-cust" class="btn btn-primary btn-sm" style="white-space:nowrap;">حفظ</button>
+                      </div>`
+                    : ''
+                }`
+              : ''
+          }
+
           <div class="grid-2" style="align-items:end; margin-bottom:10px;">
             <div class="field" style="margin-bottom:0;">
-              <label for="pos-paid-input">المبلغ المدفوع (اختياري)</label>
-              <input id="pos-paid-input" inputmode="decimal" placeholder="${escapeHtml(totals.totalSyp)}" value="${escapeHtml(paidSyp)}" />
+              <label for="pos-paid-input">${paymentMethod === 'credit' ? 'دفعة نقدية الآن (اختياري)' : 'المبلغ المدفوع (اختياري)'}</label>
+              <input id="pos-paid-input" inputmode="decimal" placeholder="${paymentMethod === 'credit' ? '0 لكامل المبلغ دين' : escapeHtml(totals.totalSyp)}" value="${escapeHtml(paidSyp)}" />
             </div>
             <div class="field" style="margin-bottom:0;">
-              <label id="pos-change-label">${totals.shortfallSyp > 0 ? 'المبلغ الناقص' : 'الباقي للزبون'}</label>
-              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:${totals.shortfallSyp > 0 ? '#ffebee' : 'var(--surface-soft)'}; font-weight:800; color:${totals.shortfallSyp > 0 ? '#b71c1c' : 'var(--primary-dark)'};">
-                ${escapeHtml(formatCurrency(totals.shortfallSyp > 0 ? totals.shortfallSyp : totals.changeSyp, currency))}
+              <label id="pos-change-label">${boxLabel}</label>
+              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:${boxBg}; font-weight:800; color:${boxColor};">
+                ${escapeHtml(formatCurrency(boxAmount, currency))}
               </div>
             </div>
           </div>
           <button type="button" id="btn-complete-sale" class="btn btn-primary btn-full" ${cart.length === 0 ? 'disabled style="opacity:0.55;"' : ''}>
-            إتمام البيع (نقداً)
+            ${paymentMethod === 'credit' ? 'إتمام البيع (على الحساب)' : 'إتمام البيع (نقداً)'}
           </button>
         </div>
       </div>
     `;
 
     const scanInput = target.querySelector('#pos-barcode-input');
-    if (quickAddBarcode === null && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    if (quickAddBarcode === null && !showQuickCustomer && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
       scanInput.focus();
     }
 
@@ -433,7 +512,51 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       clearBtn.addEventListener('click', () => {
         cart = [];
         paidSyp = '';
+        paymentMethod = 'cash';
+        selectedCustomerId = '';
+        showQuickCustomer = false;
         render(rootContainer);
+      });
+    }
+
+    target.querySelectorAll('[data-pay-method]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        paymentMethod = btn.dataset.payMethod;
+        showQuickCustomer = false;
+        render(rootContainer);
+      });
+    });
+
+    const custSelect = target.querySelector('#pos-customer-select');
+    if (custSelect) {
+      custSelect.addEventListener('change', (e) => {
+        selectedCustomerId = e.target.value;
+      });
+    }
+
+    const quickCustBtn = target.querySelector('#btn-pos-quick-customer');
+    if (quickCustBtn) {
+      quickCustBtn.addEventListener('click', () => {
+        showQuickCustomer = !showQuickCustomer;
+        render(rootContainer);
+      });
+    }
+
+    const savePosCustBtn = target.querySelector('#btn-save-pos-cust');
+    if (savePosCustBtn) {
+      savePosCustBtn.addEventListener('click', async () => {
+        const nameEl = target.querySelector('#pos-new-cust-name');
+        try {
+          const customer = createCustomerRecord({ name: nameEl.value }, getState().customers);
+          await store.saveCustomer(customer);
+          await refreshState();
+          selectedCustomerId = customer.id;
+          showQuickCustomer = false;
+          notify(`تمت إضافة الزبون: ${customer.name}`);
+          render(rootContainer);
+        } catch (err) {
+          notify(err.message, true);
+        }
       });
     }
 
@@ -446,30 +569,56 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       });
       paidInput.addEventListener('input', (e) => {
         paidSyp = e.target.value;
-        const nextTotals = calculateCartTotals(cart, paidSyp);
+        const nextTotals = calculateCartTotals(cart, paidSyp, paymentMethod);
         updateChangeDisplay(target, nextTotals, currency);
       });
     }
 
     target.querySelector('#btn-complete-sale').addEventListener('click', async () => {
       try {
+        const custObj =
+          paymentMethod === 'credit'
+            ? getState().customers.find((c) => c.id === selectedCustomerId)
+            : null;
         const sale = createSaleRecord({
           cart,
           shift: activeShift,
           paidSyp,
           exchangeRate,
+          paymentMethod,
+          customerId: custObj?.id || null,
+          customerName: custObj?.name || '',
         });
         const updatedProducts = applySaleStockDeduction(getState().products, sale);
         await store.saveSale(sale);
         if (updatedProducts.length) {
           await store.saveProducts(updatedProducts);
         }
+        if (sale.paymentMethod === 'credit' && sale.debtAmountSyp > 0 && sale.customerId) {
+          const debtEntry = createDebtEntryRecord({
+            customerId: sale.customerId,
+            type: 'debt',
+            amountSyp: sale.debtAmountSyp,
+            note: `فاتورة مبيعات (${sale.items.length} مواد)`,
+            saleId: sale.id,
+            workerName: activeShift.workerName,
+          });
+          await store.saveDebtEntry(debtEntry);
+        }
+
         await refreshState();
         cart = [];
         paidSyp = '';
+        paymentMethod = 'cash';
+        selectedCustomerId = '';
+        showQuickCustomer = false;
         searchQuery = '';
         quickAddBarcode = null;
-        notify(`تمت الفاتورة بنجاح — ${formatCurrency(sale.totalSyp, currency)}`);
+        notify(
+          sale.paymentMethod === 'credit'
+            ? `تم تسجيل الفاتورة على حساب ${sale.customerName} (${formatCurrency(sale.debtAmountSyp, currency)} دين)`
+            : `تمت الفاتورة بنجاح — ${formatCurrency(sale.totalSyp, currency)}`
+        );
         render(rootContainer);
       } catch (err) {
         notify(err.message, true);
@@ -487,6 +636,8 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       updateShiftBadge();
       cart = [];
       paidSyp = '';
+      paymentMethod = 'cash';
+      selectedCustomerId = '';
       quickAddBarcode = null;
       notify(`تم إغلاق وردية ${closed.workerName} (${formatCurrency(closed.totalSalesSyp, currency)})`);
       render(rootContainer);
@@ -494,21 +645,32 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   }
 
   function renderSummaryView(target, ctx, rootContainer) {
-    const { products, sales, todaySummary, todayPrefix, currency } = ctx;
+    const { products, sales, debtEntries, todaySummary, todayPrefix, currency } = ctx;
     const todaySales = sales
       .filter((s) => (s.createdAt || '').startsWith(todayPrefix))
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     const shiftRows = Object.values(todaySummary.byShift);
 
     target.innerHTML = `
-      <div class="grid-2" style="margin-bottom:12px;">
+      <div class="grid-2" style="margin-bottom:10px;">
         <div class="card" style="margin-bottom:0; text-align:center;">
           <div style="font-size:0.85rem; color:var(--muted);">إجمالي مبيعات اليوم</div>
-          <div class="price-tag" style="font-size:1.3rem; margin-top:4px;">${escapeHtml(formatCurrency(todaySummary.totalSyp, currency))}</div>
+          <div class="price-tag" style="font-size:1.25rem; margin-top:4px;">${escapeHtml(formatCurrency(todaySummary.totalSyp, currency))}</div>
         </div>
         <div class="card" style="margin-bottom:0; text-align:center;">
           <div style="font-size:0.85rem; color:var(--muted);">عدد فواتير اليوم</div>
-          <div class="price-tag" style="font-size:1.3rem; margin-top:4px;">${todaySummary.invoiceCount}</div>
+          <div class="price-tag" style="font-size:1.25rem; margin-top:4px;">${todaySummary.invoiceCount}</div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
+          <div style="font-size:0.82rem; color:var(--muted);">النقد المقبوض</div>
+          <strong style="color:#1b5e20;">${escapeHtml(formatCurrency(todaySummary.cashSyp, currency))}</strong>
+        </div>
+        <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
+          <div style="font-size:0.82rem; color:var(--muted);">الآجل (دين)</div>
+          <strong style="color:${todaySummary.creditSyp > 0 ? '#e65100' : 'var(--muted)'};">${escapeHtml(formatCurrency(todaySummary.creditSyp, currency))}</strong>
         </div>
       </div>
 
@@ -538,6 +700,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
             : todaySales
                 .map((sale) => {
                   const isVoided = sale.status === 'voided';
+                  const isCredit = sale.paymentMethod === 'credit';
                   const isExpanded = expandedSaleId === sale.id;
                   return `
                     <div class="product-item" data-toggle-sale="${escapeHtml(sale.id)}" style="flex-direction:column; align-items:stretch; gap:8px; cursor:pointer; ${isVoided ? 'opacity:0.6;' : ''}">
@@ -545,6 +708,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                         <div>
                           <div class="product-name" style="${isVoided ? 'text-decoration:line-through;' : ''}">
                             ${escapeHtml(formatCurrency(sale.totalSyp, currency))}
+                            ${isCredit ? `<span class="badge badge-warn" style="background:#fff3e0; color:#e65100;">دين: ${escapeHtml(sale.customerName || 'زبون')}</span>` : ''}
                             ${isVoided ? '<span class="badge badge-warn">ملغاة</span>' : ''}
                             <span style="font-size:0.8rem; color:var(--muted); margin-right:6px;">${isExpanded ? '▴ إخفاء' : '▾ التفاصيل'}</span>
                           </div>
@@ -564,7 +728,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                       </div>
                       ${
                         isExpanded
-                          ? `<div style="border-top:1px dashed var(--border); padding-top:8px; background:var(--surface-soft); border-radius:8px; padding:8px 10px;">
+                          ? `<div style="border-top:1px dashed var(--border); background:var(--surface-soft); border-radius:8px; padding:8px 10px;">
                               ${sale.items
                                 .map(
                                   (item) => `
@@ -579,8 +743,12 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                                 )
                                 .join('')}
                               <div class="preview-row" style="border-top:1px solid var(--border); margin-top:6px; padding-top:6px; font-size:0.85rem; color:var(--muted);">
-                                <span>المدفوع: ${escapeHtml(formatCurrency(sale.paidSyp ?? sale.totalSyp, currency))}</span>
-                                <span>الباقي: ${escapeHtml(formatCurrency(sale.changeSyp ?? 0, currency))}</span>
+                                <span>المدفوع نقداً: ${escapeHtml(formatCurrency(sale.paidSyp ?? sale.totalSyp, currency))}</span>
+                                ${
+                                  isCredit
+                                    ? `<span style="color:#e65100; font-weight:700;">المسجّل ديناً: ${escapeHtml(formatCurrency(sale.debtAmountSyp || 0, currency))}</span>`
+                                    : `<span>الباقي: ${escapeHtml(formatCurrency(sale.changeSyp ?? 0, currency))}</span>`
+                                }
                               </div>
                             </div>`
                           : ''
@@ -614,6 +782,11 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           await store.saveSale(voidedSale);
           if (updatedProducts.length) {
             await store.saveProducts(updatedProducts);
+          }
+          // Remove any linked debt entry if this was a credit sale
+          const linkedEntries = (debtEntries || []).filter((de) => de.saleId === sale.id);
+          for (const de of linkedEntries) {
+            await store.deleteDebtEntry(de.id);
           }
           await refreshState();
           notify('تم إلغاء الفاتورة وإرجاع الكميات للمخزون');

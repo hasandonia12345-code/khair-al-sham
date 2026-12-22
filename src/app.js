@@ -2,6 +2,7 @@ import { createIndexedDbStore } from './storage/db.js';
 import { createProductsView } from './ui/productsView.js';
 import { createSalesView } from './ui/salesView.js';
 import { createShortagesView } from './ui/shortagesView.js';
+import { createDebtsView } from './ui/debtsView.js';
 import { getActiveShift } from './domain/shifts.js';
 
 let activeTab = 'sales';
@@ -10,6 +11,8 @@ let state = {
   shifts: [],
   sales: [],
   shortages: [],
+  customers: [],
+  debtEntries: [],
   settings: { currency: 'ل.س', exchangeRate: 15000 },
 };
 let toastTimer = null;
@@ -26,16 +29,6 @@ function notify(message, isError = false) {
   }, 2800);
 }
 
-function renderComingSoon(container, title, phaseLabel, description) {
-  container.innerHTML = `
-    <div class="card empty-state">
-      <h2 class="card-title">${title}</h2>
-      <p>${description}</p>
-      <span class="badge">${phaseLabel}</span>
-    </div>
-  `;
-}
-
 function updateShiftBadge() {
   const pill = document.getElementById('shift-pill');
   if (!pill) return;
@@ -48,15 +41,17 @@ async function init() {
   const mainContent = document.getElementById('main-content');
 
   async function refreshState() {
-    const [products, shifts, sales, shortages, settings] = await Promise.all([
+    const [products, shifts, sales, shortages, customers, debtEntries, settings] = await Promise.all([
       store.listProducts(),
       store.listShifts(),
       store.listSales(),
       store.listShortages(),
+      store.listCustomers(),
+      store.listDebtEntries(),
       store.getSettings(),
     ]);
     products.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    state = { products, shifts, sales, shortages, settings };
+    state = { products, shifts, sales, shortages, customers, debtEntries, settings };
   }
 
   const productsView = createProductsView({
@@ -81,6 +76,13 @@ async function init() {
     notify,
   });
 
+  const debtsView = createDebtsView({
+    store,
+    getState: () => state,
+    refreshState,
+    notify,
+  });
+
   function renderCurrentTab() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === activeTab);
@@ -93,12 +95,7 @@ async function init() {
     } else if (activeTab === 'shortages') {
       shortagesView.render(mainContent);
     } else if (activeTab === 'debts') {
-      renderComingSoon(
-        mainContent,
-        'دفتر حسابات الديون',
-        'المرحلة 4 القادمة',
-        'متابعة ديون الزبائن، تسجيل الدفعات، والربط المباشر مع شاشة البيع.'
-      );
+      debtsView.render(mainContent);
     }
   }
 
@@ -128,7 +125,23 @@ async function init() {
   });
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
   }
 }
 

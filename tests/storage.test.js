@@ -81,3 +81,23 @@ test('createMemoryStore persists manual shortages CRUD', async () => {
   await store.deleteShortage(item.id);
   assert.deepEqual(await store.listShortages(), []);
 });
+
+test('createMemoryStore persists customers and debtEntries CRUD', async () => {
+  const store = createMemoryStore();
+  assert.deepEqual(await store.listCustomers(), []);
+  assert.deepEqual(await store.listDebtEntries(), []);
+
+  const cust = { id: 'c_1', name: 'أبو علي', phone: '0933123456' };
+  await store.saveCustomer(cust);
+  assert.equal((await store.listCustomers()).length, 1);
+
+  const entry = { id: 'de_1', customerId: 'c_1', type: 'debt', amountSyp: 25000 };
+  await store.saveDebtEntry(entry);
+  assert.equal((await store.listDebtEntries()).length, 1);
+
+  await store.deleteDebtEntry('de_1');
+  assert.deepEqual(await store.listDebtEntries(), []);
+
+  await store.deleteCustomer('c_1');
+  assert.deepEqual(await store.listCustomers(), []);
+});

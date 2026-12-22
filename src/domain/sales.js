@@ -67,20 +67,36 @@ export function updateCartItemQty(cart = [], productId, rawQty) {
   });
 }
 
-export function calculateCartTotals(cart = [], rawPaidSyp = '') {
+export function calculateCartTotals(cart = [], rawPaidSyp = '', paymentMethod = 'cash') {
   const totalSyp = cart.reduce((sum, item) => sum + (item.lineTotalSyp || 0), 0);
   const parsedPaid = rawPaidSyp === '' || rawPaidSyp === null || rawPaidSyp === undefined
     ? null
     : parseNumber(rawPaidSyp);
   const hasPaidInput = parsedPaid !== null && parsedPaid >= 0;
+
+  if (paymentMethod === 'credit') {
+    const paidSyp = hasPaidInput ? Math.round(parsedPaid) : 0;
+    const debtAmountSyp = Math.max(0, totalSyp - paidSyp);
+    const changeSyp = Math.max(0, paidSyp - totalSyp);
+    return { totalSyp, paidSyp, changeSyp, shortfallSyp: 0, debtAmountSyp };
+  }
+
   const paidSyp = hasPaidInput ? Math.round(parsedPaid) : totalSyp;
   const changeSyp = Math.max(0, paidSyp - totalSyp);
   const shortfallSyp = hasPaidInput ? Math.max(0, totalSyp - paidSyp) : 0;
 
-  return { totalSyp, paidSyp, changeSyp, shortfallSyp };
+  return { totalSyp, paidSyp, changeSyp, shortfallSyp, debtAmountSyp: 0 };
 }
 
-export function createSaleRecord({ cart = [], shift, paidSyp = '', exchangeRate = 15000 }) {
+export function createSaleRecord({
+  cart = [],
+  shift,
+  paidSyp = '',
+  exchangeRate = 15000,
+  paymentMethod = 'cash',
+  customerId = null,
+  customerName = '',
+}) {
   if (!shift || shift.status !== 'open') {
     throw new Error('يجب فتح وردية باسم الموظف قبل إتمام البيع');
   }
@@ -88,8 +104,17 @@ export function createSaleRecord({ cart = [], shift, paidSyp = '', exchangeRate 
     throw new Error('السلة فارغة — أضف مادة واحدة على الأقل');
   }
 
-  const totals = calculateCartTotals(cart, paidSyp);
-  if (totals.shortfallSyp > 0) {
+  const safeMethod = paymentMethod === 'credit' ? 'credit' : 'cash';
+  const totals = calculateCartTotals(cart, paidSyp, safeMethod);
+
+  if (safeMethod === 'credit') {
+    if (!customerId) {
+      throw new Error('يجب اختيار زبون لتسجيل الفاتورة على الحساب');
+    }
+    if (totals.debtAmountSyp <= 0) {
+      throw new Error('المبلغ المدفوع يغطي كامل الفاتورة — اختر البيع نقداً بدلاً من الدين');
+    }
+  } else if (totals.shortfallSyp > 0) {
     throw new Error(`المبلغ المدفوع أقل من الإجمالي بمقدار ${totals.shortfallSyp.toLocaleString('en-US')} ل.س`);
   }
 
@@ -103,7 +128,10 @@ export function createSaleRecord({ cart = [], shift, paidSyp = '', exchangeRate 
     totalSyp: totals.totalSyp,
     paidSyp: totals.paidSyp,
     changeSyp: totals.changeSyp,
-    paymentMethod: 'cash',
+    debtAmountSyp: totals.debtAmountSyp,
+    paymentMethod: safeMethod,
+    customerId: safeMethod === 'credit' ? customerId : null,
+    customerName: safeMethod === 'credit' ? String(customerName || '').trim() : '',
     exchangeRate,
     status: 'completed',
     createdAt: now,
@@ -168,22 +196,37 @@ export function summarizeSales(sales = [], datePrefix = '') {
 
   const byShift = {};
   let totalSyp = 0;
+  let cashSyp = 0;
+  let creditSyp = 0;
 
   for (const sale of filtered) {
-    totalSyp += sale.totalSyp || 0;
+    const saleTotal = sale.totalSyp || 0;
+    const saleDebt = sale.debtAmountSyp || 0;
+    const saleCash = Math.max(0, saleTotal - saleDebt);
+
+    totalSyp += saleTotal;
+    cashSyp += saleCash;
+    creditSyp += saleDebt;
+
     if (!byShift[sale.shiftId]) {
       byShift[sale.shiftId] = {
         workerName: sale.workerName || 'غير معروف',
         totalSyp: 0,
+        cashSyp: 0,
+        creditSyp: 0,
         invoiceCount: 0,
       };
     }
-    byShift[sale.shiftId].totalSyp += sale.totalSyp || 0;
+    byShift[sale.shiftId].totalSyp += saleTotal;
+    byShift[sale.shiftId].cashSyp += saleCash;
+    byShift[sale.shiftId].creditSyp += saleDebt;
     byShift[sale.shiftId].invoiceCount += 1;
   }
 
   return {
     totalSyp,
+    cashSyp,
+    creditSyp,
     invoiceCount: filtered.length,
     byShift,
   };
