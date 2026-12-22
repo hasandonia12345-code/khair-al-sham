@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createProductRecord } from '../src/domain/products.js';
+import { openShift } from '../src/domain/shifts.js';
+import {
+  addItemToCart,
+  updateCartItemQty,
+  calculateCartTotals,
+  createSaleRecord,
+  applySaleStockDeduction,
+  voidSaleRecord,
+  summarizeSales,
+} from '../src/domain/sales.js';
+
+const RATE = 15000;
+
+test('addItemToCart increments existing item and updateCartItemQty supports Arabic decimal weights', () => {
+  const rice = createProductRecord({ name: 'رز بسمتي', barcode: '1001', price: 1, priceInputCurrency: 'usd', unit: 'kg', quantity: 10 }, [], RATE);
+  let cart = addItemToCart([], rice, RATE);
+  assert.equal(cart.length, 1);
+  assert.equal(cart[0].qty, 1);
+  assert.equal(cart[0].unitPriceSyp, 15000);
+
+  cart = addItemToCart(cart, rice, RATE);
+  assert.equal(cart[0].qty, 2);
+  assert.equal(cart[0].lineTotalSyp, 30000);
+
+  cart = updateCartItemQty(cart, rice.id, '٠٫٥');
+  assert.equal(cart[0].qty, 0.5);
+  assert.equal(cart[0].lineTotalSyp, 7500);
+
+  cart = updateCartItemQty(cart, rice.id, '0');
+  assert.equal(cart.length, 0);
+});
+
+test('calculateCartTotals handles Arabic digits for paidSyp and computes change', () => {
+  const item = createProductRecord({ name: 'سكر', barcode: '1002', price: 1.5, priceInputCurrency: 'usd' }, [], RATE);
+  const cart = addItemToCart([], item, RATE); // 22500 SYP
+  const totals = calculateCartTotals(cart, '٥٠٠٠٠');
+  assert.equal(totals.totalSyp, 22500);
+  assert.equal(totals.paidSyp, 50000);
+  assert.equal(totals.changeSyp, 27500);
+});
+
+test('createSaleRecord snapshots SYP price so future exchange rate changes do not alter past invoices', () => {
+  const shift = openShift('أحمد', []);
+  const oil = createProductRecord({ name: 'زيت', barcode: '1003', price: 2, priceInputCurrency: 'usd', quantity: 5 }, [], 15000);
+  const cart = addItemToCart([], oil, 15000);
+  const sale = createSaleRecord({ cart, shift, paidSyp: '30000', exchangeRate: 15000 });
+
+  assert.equal(sale.totalSyp, 30000);
+  assert.equal(sale.items[0].unitPriceSyp, 30000);
+  assert.equal(sale.exchangeRate, 15000);
+  assert.equal(sale.status, 'completed');
+  assert.equal(sale.workerName, 'أحمد');
+});
+
+test('applySaleStockDeduction clamps at 0 and voidSaleRecord restores stock and excludes sale from summarizeSales', () => {
+  const shift = openShift('سامر', []);
+  const milk = createProductRecord({ name: 'حليب', barcode: '1004', price: 1, priceInputCurrency: 'usd', quantity: 1 }, [], RATE);
+  const cart = addItemToCart([], milk, RATE, 2);
+  const sale = createSaleRecord({ cart, shift, paidSyp: '', exchangeRate: RATE });
+
+  const afterDeduction = applySaleStockDeduction([milk], sale);
+  assert.equal(afterDeduction[0].quantity, 0);
+
+  const summaryBeforeVoid = summarizeSales([sale]);
+  assert.equal(summaryBeforeVoid.totalSyp, 30000);
+  assert.equal(summaryBeforeVoid.invoiceCount, 1);
+
+  const voided = voidSaleRecord(sale, afterDeduction);
+  assert.equal(voided.sale.status, 'voided');
+  assert.equal(voided.updatedProducts[0].quantity, 2);
+
+  const summaryAfterVoid = summarizeSales([voided.sale]);
+  assert.equal(summaryAfterVoid.totalSyp, 0);
+  assert.equal(summaryAfterVoid.invoiceCount, 0);
+});
