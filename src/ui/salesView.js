@@ -223,7 +223,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
             </div>
             <div class="field" style="margin-bottom:0;">
               <label>الباقي للزبون</label>
-              <div style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:var(--surface-soft); font-weight:800; color:var(--primary-dark);">
+              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:var(--surface-soft); font-weight:800; color:var(--primary-dark);">
                 ${escapeHtml(formatCurrency(totals.changeSyp, currency))}
               </div>
             </div>
@@ -236,7 +236,9 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     `;
 
     const scanInput = target.querySelector('#pos-barcode-input');
-    scanInput.focus();
+    if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+      scanInput.focus();
+    }
 
     scanInput.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -337,10 +339,15 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
     const paidInput = target.querySelector('#pos-paid-input');
     if (paidInput) {
+      paidInput.addEventListener('focus', () => {
+        setTimeout(() => {
+          paidInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 120);
+      });
       paidInput.addEventListener('input', (e) => {
         paidSyp = e.target.value;
         const nextTotals = calculateCartTotals(cart, paidSyp);
-        const changeBox = paidInput.closest('.grid-2').querySelector('div:last-child div');
+        const changeBox = target.querySelector('#pos-change-value');
         if (changeBox) {
           changeBox.textContent = formatCurrency(nextTotals.changeSyp, currency);
         }

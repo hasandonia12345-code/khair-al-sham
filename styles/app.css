@@ -372,3 +372,12 @@ input:focus, select:focus {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 768px) {
+  body.input-focused .bottom-nav {
+    display: none;
+  }
+  body.input-focused .main-content {
+    padding-bottom: 24px;
+  }
+}

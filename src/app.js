@@ -108,6 +108,20 @@ async function init() {
   updateShiftBadge();
   renderCurrentTab();
 
+  document.addEventListener('focusin', (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+      document.body.classList.add('input-focused');
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || !/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) {
+        document.body.classList.remove('input-focused');
+      }
+    }, 150);
+  });
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
