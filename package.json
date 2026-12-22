@@ -1,0 +1,9 @@
+{
+  "name": "khair-al-sham",
+  "version": "0.1.0",
+  "description": "تطبيق خير الشام لإدارة السوبرماركت والمواد الغذائية (PWA بدون إنترنت)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
