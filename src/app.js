@@ -1,10 +1,14 @@
 import { createIndexedDbStore } from './storage/db.js';
 import { createProductsView } from './ui/productsView.js';
+import { createSalesView } from './ui/salesView.js';
+import { getActiveShift } from './domain/shifts.js';
 
-let activeTab = 'products';
+let activeTab = 'sales';
 let state = {
   products: [],
-  settings: { currency: 'ل.س' },
+  shifts: [],
+  sales: [],
+  settings: { currency: 'ل.س', exchangeRate: 15000 },
 };
 let toastTimer = null;
 
@@ -30,17 +34,26 @@ function renderComingSoon(container, title, phaseLabel, description) {
   `;
 }
 
+function updateShiftBadge() {
+  const pill = document.getElementById('shift-pill');
+  if (!pill) return;
+  const active = getActiveShift(state.shifts);
+  pill.textContent = active ? `الوردية: ${active.workerName}` : 'لا توجد وردية مفتوحة';
+}
+
 async function init() {
   const store = await createIndexedDbStore();
   const mainContent = document.getElementById('main-content');
 
   async function refreshState() {
-    const [products, settings] = await Promise.all([
+    const [products, shifts, sales, settings] = await Promise.all([
       store.listProducts(),
+      store.listShifts(),
+      store.listSales(),
       store.getSettings(),
     ]);
     products.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    state = { products, settings };
+    state = { products, shifts, sales, settings };
   }
 
   const productsView = createProductsView({
@@ -50,20 +63,23 @@ async function init() {
     notify,
   });
 
+  const salesView = createSalesView({
+    store,
+    getState: () => state,
+    refreshState,
+    notify,
+    updateShiftBadge,
+  });
+
   function renderCurrentTab() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === activeTab);
     });
 
-    if (activeTab === 'products') {
+    if (activeTab === 'sales') {
+      salesView.render(mainContent);
+    } else if (activeTab === 'products') {
       productsView.render(mainContent);
-    } else if (activeTab === 'sales') {
-      renderComingSoon(
-        mainContent,
-        'شاشة البيع والورديات',
-        'المرحلة 2 القادمة',
-        'البيع السريع بالباركود، فتح وإغلاق الوردية باسم الموظف، ومتابعة مبيعات اليوم.'
-      );
     } else if (activeTab === 'shortages') {
       renderComingSoon(
         mainContent,
@@ -89,6 +105,7 @@ async function init() {
   });
 
   await refreshState();
+  updateShiftBadge();
   renderCurrentTab();
 
   if ('serviceWorker' in navigator) {
