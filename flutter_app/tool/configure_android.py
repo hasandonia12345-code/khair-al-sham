@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Configure AndroidManifest.xml and launcher icons after `flutter create --platforms=android`."""
+"""Configure AndroidManifest.xml, ProGuard keep rules, and launcher icons after `flutter create --platforms=android`."""
 
-import os
 import re
 import shutil
 import subprocess
@@ -9,8 +8,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST_PATH = ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
-RES_DIR = ROOT / "android" / "app" / "src" / "main" / "res"
+APP_DIR = ROOT / "android" / "app"
+MANIFEST_PATH = APP_DIR / "src" / "main" / "AndroidManifest.xml"
+RES_DIR = APP_DIR / "src" / "main" / "res"
+PROGUARD_PATH = APP_DIR / "proguard-rules.pro"
 SOURCE_ICON = ROOT.parent / "icons" / "icon-512.png"
 
 PERMISSIONS = [
@@ -25,6 +26,13 @@ SPEECH_QUERY_BLOCK = """    <queries>
         </intent>
     </queries>"""
 
+PROGUARD_RULES = """# Keep ML Kit, CameraX, and mobile_scanner classes in release APK builds
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-keep class androidx.camera.** { *; }
+-keep class dev.steenbakker.mobile_scanner.** { *; }
+"""
+
 
 def configure_manifest() -> None:
     if not MANIFEST_PATH.exists():
@@ -33,7 +41,6 @@ def configure_manifest() -> None:
 
     xml = MANIFEST_PATH.read_text(encoding="utf-8")
 
-    # 1. Set Arabic app label
     xml = re.sub(
         r'android:label="[^"]*"',
         'android:label="خير الشام"',
@@ -41,7 +48,6 @@ def configure_manifest() -> None:
         count=1,
     )
 
-    # 2. Inject permissions before <application
     perm_lines = []
     for perm in PERMISSIONS:
         if perm not in xml:
@@ -53,7 +59,6 @@ def configure_manifest() -> None:
             1,
         )
 
-    # 3. Ensure Android 11+ RECOGNIZE_SPEECH query exists
     if "android.intent.action.RECOGNIZE_SPEECH" not in xml:
         if "<queries>" in xml:
             xml = xml.replace(
@@ -66,6 +71,30 @@ def configure_manifest() -> None:
 
     MANIFEST_PATH.write_text(xml, encoding="utf-8")
     print("Configured AndroidManifest.xml successfully.")
+
+
+def configure_proguard_and_gradle() -> None:
+    PROGUARD_PATH.write_text(PROGUARD_RULES, encoding="utf-8")
+    for gradle_name in ("build.gradle.kts", "build.gradle"):
+        gradle_path = APP_DIR / gradle_name
+        if not gradle_path.exists():
+            continue
+        text = gradle_path.read_text(encoding="utf-8")
+        if "proguard-rules.pro" not in text and "buildTypes" in text:
+            if gradle_name.endswith(".kts"):
+                text = text.replace(
+                    "release {",
+                    'release {\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")',
+                    1,
+                )
+            else:
+                text = text.replace(
+                    "release {",
+                    "release {\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
+                    1,
+                )
+            gradle_path.write_text(text, encoding="utf-8")
+            print(f"Configured {gradle_name} release keep rules successfully.")
 
 
 def configure_icons() -> None:
@@ -99,4 +128,5 @@ def configure_icons() -> None:
 
 if __name__ == "__main__":
     configure_manifest()
+    configure_proguard_and_gradle()
     configure_icons()

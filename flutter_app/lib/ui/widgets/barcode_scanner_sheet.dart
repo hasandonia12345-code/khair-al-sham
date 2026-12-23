@@ -30,15 +30,12 @@ class _BarcodeScannerScreenState extends State<_BarcodeScannerScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _controller = MobileScannerController(
-      autoStart: false,
-      detectionSpeed: DetectionSpeed.normal,
+      autoStart: true,
+      detectionSpeed: DetectionSpeed.noDuplicates,
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_startScanner());
-    });
   }
 
-  Future<void> _startScanner() async {
+  Future<void> _restartScanner() async {
     if (!mounted) return;
     try {
       await _controller.stop();
@@ -58,7 +55,7 @@ class _BarcodeScannerScreenState extends State<_BarcodeScannerScreen>
     if (!_controller.value.hasCameraPermission) return;
     switch (state) {
       case AppLifecycleState.resumed:
-        unawaited(_startScanner());
+        unawaited(_restartScanner());
         break;
       case AppLifecycleState.inactive:
       case AppLifecycleState.paused:
@@ -131,7 +128,7 @@ class _BarcodeScannerScreenState extends State<_BarcodeScannerScreen>
             MobileScanner(
               controller: _controller,
               onDetect: _onDetect,
-              errorBuilder: (ctx, error, child) {
+              errorBuilder: (ctx, error) {
                 return Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -149,7 +146,7 @@ class _BarcodeScannerScreenState extends State<_BarcodeScannerScreen>
                             ),
                             const SizedBox(height: 16),
                             FilledButton.icon(
-                              onPressed: _startScanner,
+                              onPressed: _restartScanner,
                               icon: const Icon(Icons.refresh),
                               label: const Text('إعادة المحاولة'),
                             ),
