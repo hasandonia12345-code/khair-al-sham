@@ -184,7 +184,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             onChanged: (_) => setSheetState(() {}),
                             decoration: InputDecoration(
-                              labelText: currency == 'usd' ? 'سعر البيع (دولار $) *' : 'سعر البيع (ل.س) *',
+                              labelText: currency == 'usd' ? 'سعر البيع (دولار \$) *' : 'سعر البيع (ل.س) *',
                               border: const OutlineInputBorder(),
                             ),
                           ),

@@ -160,7 +160,7 @@ class _SalesScreenState extends State<SalesScreen> {
                   controller: priceCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: currency == 'usd' ? 'السعر (دولار $) *' : 'السعر (ل.س) *',
+                    labelText: currency == 'usd' ? 'السعر (دولار \$) *' : 'السعر (ل.س) *',
                     border: const OutlineInputBorder(),
                   ),
                 ),
