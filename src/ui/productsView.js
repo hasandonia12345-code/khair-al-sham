@@ -1,4 +1,5 @@
 import { openCameraScanner } from './cameraScanner.js';
+import { startArabicVoiceInput, parseSpokenProductEntry } from '../utils/voiceInput.js';
 import { formatCurrency, parseNumber } from '../utils/format.js';
 import {
   createProductRecord,
@@ -106,8 +107,9 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
     target.innerHTML = `
       <div class="card">
-        <div class="row">
+        <div class="row" style="gap:6px;">
           <input id="product-search" type="search" placeholder="ابحث بالاسم أو التصنيف أو امسح الباركود..." value="${escapeHtml(searchQuery)}" />
+          <button type="button" id="btn-voice-product-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
           <button type="button" id="btn-add-product" class="btn btn-primary" style="white-space:nowrap;">+ مادة</button>
         </div>
       </div>
@@ -159,6 +161,21 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       nextInput.focus();
       nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
     });
+
+    const voiceSearchBtn = target.querySelector('#btn-voice-product-search');
+    if (voiceSearchBtn) {
+      voiceSearchBtn.addEventListener('click', () => {
+        startArabicVoiceInput({
+          button: voiceSearchBtn,
+          onResult: (text) => {
+            searchQuery = text;
+            notify(`بحث صوتي: ${text}`);
+            renderListView(target, products, settings, rootContainer);
+          },
+          onError: (msg) => notify(msg, true),
+        });
+      });
+    }
 
     target.querySelector('#btn-add-product').addEventListener('click', () => {
       editingProduct = null;
@@ -215,6 +232,39 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
       priceInput.addEventListener('input', updatePriceHint);
       updatePriceHint();
+
+      const voiceNameBtn = form.querySelector('#btn-voice-form-name');
+      const nameInput = form.querySelector('input[name="name"]');
+      const unitSelect = form.querySelector('select[name="unit"]');
+      if (voiceNameBtn && nameInput) {
+        voiceNameBtn.addEventListener('click', () => {
+          startArabicVoiceInput({
+            button: voiceNameBtn,
+            onResult: (text) => {
+              const parsed = parseSpokenProductEntry(text);
+              if (parsed.name) nameInput.value = parsed.name;
+              if (parsed.unit && unitSelect) unitSelect.value = parsed.unit;
+              if (parsed.price !== null) {
+                if (parsed.currency && parsed.currency !== formPriceCurrency) {
+                  formPriceCurrency = parsed.currency;
+                  form.querySelectorAll('[data-form-currency]').forEach((b) => {
+                    b.classList.toggle('active', b.dataset.formCurrency === formPriceCurrency);
+                  });
+                  form.querySelector('#form-price-label').textContent =
+                    formPriceCurrency === 'usd' ? 'سعر البيع بالدولار ($) *' : `سعر البيع بالليرة (${currency}) *`;
+                  priceInput.placeholder = formPriceCurrency === 'usd' ? 'مثال: 1.25' : 'مثال: 18000';
+                }
+                priceInput.value = parsed.price;
+                updatePriceHint();
+                notify(`تم إدخال: ${parsed.name || text} — السعر: ${parsed.price}`);
+              } else {
+                notify(`تم إدخال الاسم: ${parsed.name || text}`);
+              }
+            },
+            onError: (msg) => notify(msg, true),
+          });
+        });
+      }
 
       form.querySelectorAll('[data-form-currency]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -323,7 +373,10 @@ export function createProductsView({ store, getState, refreshState, notify }) {
         <h2 class="card-title">${product ? 'تعديل مادة' : 'إضافة مادة جديدة'}</h2>
         <div class="field">
           <label>اسم المادة *</label>
-          <input name="name" required placeholder="مثال: رز بسمتي 1 كغ" value="${escapeHtml(p.name)}" />
+          <div class="row" style="gap:6px;">
+            <input name="name" required placeholder="مثال: رز بسمتي 1 كغ" value="${escapeHtml(p.name)}" />
+            <button type="button" id="btn-voice-form-name" class="btn btn-secondary btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
+          </div>
         </div>
         <div class="field">
           <label>إدخال السعر بـ</label>

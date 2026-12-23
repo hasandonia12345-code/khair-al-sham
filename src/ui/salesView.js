@@ -1,4 +1,5 @@
 import { openCameraScanner } from './cameraScanner.js';
+import { startArabicVoiceInput, parseSpokenProductEntry } from '../utils/voiceInput.js';
 import { formatCurrency } from '../utils/format.js';
 import {
   createProductRecord,
@@ -224,8 +225,9 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       </div>
 
       <div class="card">
-        <form id="pos-scan-form" class="row">
+        <form id="pos-scan-form" class="row" style="gap:6px;">
           <input id="pos-barcode-input" type="search" placeholder="امسح الباركود أو ابحث باسم المادة..." value="${escapeHtml(searchQuery)}" autocomplete="off" />
+          <button type="button" id="btn-voice-pos-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
           <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary" title="مسح بالكاميرا">📷</button>
           <button type="submit" class="btn btn-primary" style="white-space:nowrap;">إضافة</button>
         </form>
@@ -260,7 +262,10 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
               </div>
               <div class="field">
                 <label>اسم المادة *</label>
-                <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" autocomplete="off" />
+                <div class="row" style="gap:6px;">
+                  <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" autocomplete="off" />
+                  <button type="button" id="btn-voice-qa-name" class="btn btn-secondary btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
+                </div>
               </div>
               <div class="row" style="align-items:flex-end; margin-bottom:10px;">
                 <div class="field" style="flex:1; margin-bottom:0;">
@@ -368,6 +373,21 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       </div>
     `;
 
+    const voicePosBtn = target.querySelector('#btn-voice-pos-search');
+    if (voicePosBtn) {
+      voicePosBtn.addEventListener('click', () => {
+        startArabicVoiceInput({
+          button: voicePosBtn,
+          onResult: (text) => {
+            searchQuery = text;
+            notify(`بحث صوتي: ${text}`);
+            render(rootContainer);
+          },
+          onError: (msg) => notify(msg, true),
+        });
+      });
+    }
+
     const scanInput = target.querySelector('#pos-barcode-input');
     if (quickAddBarcode === null && !showQuickCustomer && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
       scanInput.focus();
@@ -432,6 +452,37 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
     const qaForm = target.querySelector('#quick-add-pos-form');
     if (qaForm) {
+      const voiceQaBtn = target.querySelector('#btn-voice-qa-name');
+      if (voiceQaBtn) {
+        voiceQaBtn.addEventListener('click', () => {
+          startArabicVoiceInput({
+            button: voiceQaBtn,
+            onResult: (text) => {
+              const parsed = parseSpokenProductEntry(text);
+              const qaName = target.querySelector('#qa-name');
+              const qaPrice = target.querySelector('#qa-price');
+              if (qaName && parsed.name) qaName.value = parsed.name;
+              if (parsed.price !== null && qaPrice) {
+                if (parsed.currency && parsed.currency !== quickAddCurrency) {
+                  const savedName = qaName ? qaName.value : parsed.name;
+                  quickAddCurrency = parsed.currency;
+                  render(rootContainer);
+                  const nextName = target.querySelector('#qa-name');
+                  const nextPrice = target.querySelector('#qa-price');
+                  if (nextName) nextName.value = savedName;
+                  if (nextPrice) nextPrice.value = parsed.price;
+                } else {
+                  qaPrice.value = parsed.price;
+                }
+                notify(`تم إدخال: ${parsed.name || text} — السعر: ${parsed.price}`);
+              } else {
+                notify(`تم إدخال الاسم: ${parsed.name || text}`);
+              }
+            },
+            onError: (msg) => notify(msg, true),
+          });
+        });
+      }
       target.querySelector('#qa-toggle-cur').addEventListener('click', () => {
         quickAddCurrency = quickAddCurrency === 'usd' ? 'syp' : 'usd';
         render(rootContainer);

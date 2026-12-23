@@ -1,14 +1,15 @@
-const CACHE_NAME = 'khair-al-sham-v13';
+const CACHE_NAME = 'khair-al-sham-v14';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './styles/app.css?v=13',
+  './styles/app.css?v=14',
   './src/app.js',
   './src/utils/format.js',
   './src/utils/xlsxReader.js',
+  './src/utils/voiceInput.js',
   './src/domain/products.js',
   './src/domain/shifts.js',
   './src/domain/sales.js',

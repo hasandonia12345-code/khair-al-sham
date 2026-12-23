@@ -386,3 +386,16 @@ input:focus, select:focus {
     padding-bottom: 24px;
   }
 }
+
+/* Voice input active listening state */
+.btn-voice.listening {
+  background: #fdecea;
+  border-color: #d93025;
+  color: #b3261e;
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 48, 37, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(217, 48, 37, 0); }
+}
