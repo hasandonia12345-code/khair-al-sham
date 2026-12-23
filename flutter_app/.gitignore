@@ -1,0 +1,15 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+android/
+ios/
+web/
+macos/
+linux/
+windows/
+*.iml
+
+__pycache__/
+*.pyc
