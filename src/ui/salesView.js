@@ -1,4 +1,5 @@
 import { openCameraScanner } from './cameraScanner.js';
+import { confirmAction } from './confirmModal.js';
 import { startArabicVoiceInput, parseSpokenProductEntry } from '../utils/voiceInput.js';
 import { formatCurrency } from '../utils/format.js';
 import {
@@ -224,11 +225,13 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         </div>
       </div>
 
+      <div class="pos-layout">
+        <div class="pos-col-main">
       <div class="card">
         <form id="pos-scan-form" class="row" style="gap:6px;">
           <input id="pos-barcode-input" type="search" placeholder="امسح الباركود أو ابحث باسم المادة..." value="${escapeHtml(searchQuery)}" autocomplete="off" />
-          <button type="button" id="btn-voice-pos-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
-          <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary" title="مسح بالكاميرا">📷</button>
+          <button type="button" id="btn-voice-pos-search" class="btn btn-secondary btn-icon btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
+          <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary btn-icon" title="مسح بالكاميرا" aria-label="مسح بالكاميرا">📷</button>
           <button type="submit" class="btn btn-primary" style="white-space:nowrap;">إضافة</button>
         </form>
         ${
@@ -251,7 +254,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
       ${
         quickAddBarcode !== null
-          ? `<form id="quick-add-pos-form" class="card" style="background:#fffde7; border-color:#ffe082;">
+          ? `<form id="quick-add-pos-form" class="card quick-add-card">
               <h2 class="card-title">إضافة سريعة أثناء البيع</h2>
               <p style="margin:0 0 10px; font-size:0.85rem; color:var(--muted);">
                 الباركود غير مسجّل بعد — أضف الاسم والسعر لتُحفظ المادة وتُضاف للسلة فوراً.
@@ -264,7 +267,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                 <label>اسم المادة *</label>
                 <div class="row" style="gap:6px;">
                   <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" autocomplete="off" />
-                  <button type="button" id="btn-voice-qa-name" class="btn btn-secondary btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
+                  <button type="button" id="btn-voice-qa-name" class="btn btn-secondary btn-icon btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
                 </div>
               </div>
               <div class="row" style="align-items:flex-end; margin-bottom:10px;">
@@ -284,6 +287,8 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           : ''
       }
 
+        </div>
+        <div class="pos-col-cart">
       <div class="card">
         <div class="row" style="justify-content:space-between; margin-bottom:8px;">
           <h2 class="card-title" style="margin:0;">سلة الفاتورة (${cart.length})</h2>
@@ -369,6 +374,8 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           <button type="button" id="btn-complete-sale" class="btn btn-primary btn-full" ${cart.length === 0 ? 'disabled style="opacity:0.55;"' : ''}>
             ${paymentMethod === 'credit' ? 'إتمام البيع (على الحساب)' : 'إتمام البيع (نقداً)'}
           </button>
+        </div>
+      </div>
         </div>
       </div>
     `;
@@ -678,9 +685,11 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
     target.querySelector('#btn-close-shift').addEventListener('click', async () => {
       const closed = closeShift(activeShift, sales);
-      const confirmClose = confirm(
-        `إغلاق وردية "${closed.workerName}"؟\nعدد الفواتير: ${closed.invoiceCount}\nإجمالي المبيعات: ${formatCurrency(closed.totalSalesSyp, currency)}`
-      );
+      const confirmClose = await confirmAction({
+        title: `إغلاق وتسليم وردية "${closed.workerName}"`,
+        message: `عدد الفواتير: ${closed.invoiceCount}\nإجمالي المبيعات: ${formatCurrency(closed.totalSalesSyp, currency)}`,
+        confirmText: 'إغلاق الوردية',
+      });
       if (!confirmClose) return;
       await store.saveShift(closed);
       await refreshState();
@@ -825,7 +834,12 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         e.stopPropagation();
         const sale = sales.find((s) => s.id === btn.dataset.voidSale);
         if (!sale) return;
-        if (!confirm(`هل تريد إلغاء هذه الفاتورة (${formatCurrency(sale.totalSyp, currency)}) وإرجاع الكميات للمخزون؟`)) {
+        const ok = await confirmAction({
+          title: 'إلغاء الفاتورة وإرجاع المخزون',
+          message: `هل تريد إلغاء هذه الفاتورة (${formatCurrency(sale.totalSyp, currency)}) وإرجاع الكميات للمخزون؟`,
+          confirmText: 'نعم، إلغاء الفاتورة',
+        });
+        if (!ok) {
           return;
         }
         try {

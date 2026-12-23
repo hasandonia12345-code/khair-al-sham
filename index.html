@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles/app.css?v=14" />
+  <link rel="stylesheet" href="./styles/app.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -20,8 +20,13 @@
           <p class="brand-subtitle">إدارة السوبرماركت — بدون إنترنت</p>
         </div>
       </div>
-      <div id="shift-pill" class="shift-pill">
-        لا توجد وردية مفتوحة
+      <div class="top-actions">
+        <div id="shift-pill" class="shift-pill">
+          لا توجد وردية مفتوحة
+        </div>
+        <button type="button" id="btn-theme-toggle" class="theme-toggle" title="تبديل الوضع الليلي" aria-label="تبديل الوضع الليلي">
+          🌙
+        </button>
       </div>
     </header>
 
@@ -39,6 +44,7 @@
         <span>المواد</span>
       </button>
       <button type="button" class="nav-btn" data-tab="shortages">
+        <span id="nav-shortages-badge" class="nav-badge hidden" aria-label="عدد النواقص"></span>
         <span class="nav-icon" aria-hidden="true">📋</span>
         <span>النواقص</span>
       </button>

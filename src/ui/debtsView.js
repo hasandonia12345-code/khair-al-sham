@@ -1,4 +1,5 @@
 import { formatCurrency, parseNumber } from '../utils/format.js';
+import { confirmAction } from './confirmModal.js';
 import { getActiveShift } from '../domain/shifts.js';
 import {
   createCustomerRecord,
@@ -292,7 +293,12 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
     });
 
     container.querySelector('#btn-delete-customer').addEventListener('click', async () => {
-      if (!confirm(`هل تريد حذف الزبون "${customer.name}" وجميع حركات حسابه؟`)) {
+      const ok = await confirmAction({
+        title: 'حذف زبون وحسابه',
+        message: `هل تريد حذف الزبون "${customer.name}" وجميع حركات حسابه؟`,
+        confirmText: 'نعم، حذف',
+      });
+      if (!ok) {
         return;
       }
       for (const e of entries) {
@@ -344,7 +350,12 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
 
     container.querySelectorAll('[data-del-entry]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!confirm('هل تريد حذف هذه الحركة من كشف الحساب؟')) return;
+        const ok = await confirmAction({
+          title: 'حذف حركة مالية',
+          message: 'هل تريد حذف هذه الحركة من كشف الحساب؟',
+          confirmText: 'نعم، حذف',
+        });
+        if (!ok) return;
         await store.deleteDebtEntry(btn.dataset.delEntry);
         await refreshState();
         notify('تم حذف الحركة');

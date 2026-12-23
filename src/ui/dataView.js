@@ -3,6 +3,7 @@ import {
   parseBackupPayload,
   restoreBackupToStore,
 } from '../domain/backup.js';
+import { confirmAction } from './confirmModal.js';
 import {
   parseCsvRows,
   importProductsFromRows,
@@ -153,14 +154,17 @@ export function createDataView({ store, getState, refreshState, notify, updateSh
       try {
         const text = await file.text();
         const parsed = parseBackupPayload(text);
-        const ok = confirm(
-          `هل تريد استعادة هذه النسخة الاحتياطية؟ سيتم استبدال البيانات الحالية بالكامل:\n` +
+        const ok = await confirmAction({
+          title: 'استعادة النسخة الاحتياطية',
+          message:
+            `سيتم استبدال البيانات الحالية بالكامل:\n` +
             `• المواد: ${parsed.counts.products}\n` +
             `• الفواتير: ${parsed.counts.sales}\n` +
             `• الزبائن: ${parsed.counts.customers}\n` +
             `• حركات الديون: ${parsed.counts.debtEntries}\n` +
-            `• النواقص: ${parsed.counts.shortages}`
-        );
+            `• النواقص: ${parsed.counts.shortages}`,
+          confirmText: 'استعادة الآن',
+        });
         if (!ok) {
           e.target.value = '';
           return;

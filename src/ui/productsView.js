@@ -1,4 +1,5 @@
 import { openCameraScanner } from './cameraScanner.js';
+import { confirmAction } from './confirmModal.js';
 import { startArabicVoiceInput, parseSpokenProductEntry } from '../utils/voiceInput.js';
 import { formatCurrency, parseNumber } from '../utils/format.js';
 import {
@@ -109,7 +110,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       <div class="card">
         <div class="row" style="gap:6px;">
           <input id="product-search" type="search" placeholder="ابحث بالاسم أو التصنيف أو امسح الباركود..." value="${escapeHtml(searchQuery)}" />
-          <button type="button" id="btn-voice-product-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
+          <button type="button" id="btn-voice-product-search" class="btn btn-secondary btn-icon btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
           <button type="button" id="btn-add-product" class="btn btn-primary" style="white-space:nowrap;">+ مادة</button>
         </div>
       </div>
@@ -339,7 +340,12 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       btn.addEventListener('click', async () => {
         const item = products.find((p) => p.id === btn.dataset.delete);
         if (!item) return;
-        if (!confirm(`هل تريد حذف "${item.name}"؟`)) return;
+        const ok = await confirmAction({
+          title: 'حذف مادة',
+          message: `هل تريد حذف "${item.name}" من قائمة المواد؟`,
+          confirmText: 'نعم، حذف',
+        });
+        if (!ok) return;
         await store.deleteProduct(item.id);
         await refreshState();
         notify('تم حذف المادة');
@@ -375,7 +381,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
           <label>اسم المادة *</label>
           <div class="row" style="gap:6px;">
             <input name="name" required placeholder="مثال: رز بسمتي 1 كغ" value="${escapeHtml(p.name)}" />
-            <button type="button" id="btn-voice-form-name" class="btn btn-secondary btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
+            <button type="button" id="btn-voice-form-name" class="btn btn-secondary btn-icon btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
           </div>
         </div>
         <div class="field">
