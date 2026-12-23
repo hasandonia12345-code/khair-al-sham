@@ -46,7 +46,7 @@ jobs:
 
       - name: Run unit, SQLite, and widget tests
         working-directory: flutter_app
-        run: flutter test
+        run: flutter test --timeout 30s
 
       - name: Build Android Release APK
         working-directory: flutter_app
