@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khair_al_sham/services/update_service.dart';
+import 'package:khair_al_sham/services/voice_service.dart';
 
 void main() {
   group('AppUpdateService version parsing & comparison', () {
@@ -15,6 +16,15 @@ void main() {
       expect(isNewerRelease(currentBuild: 5, latestBuild: 5), isFalse);
       expect(isNewerRelease(currentBuild: 5, latestBuild: 4), isFalse);
       expect(isNewerRelease(currentBuild: 0, latestBuild: 0), isFalse);
+    });
+  });
+
+  group('ArabicVoiceService error mapping', () {
+    test('maps common Android speech error codes to helpful Arabic messages', () {
+      expect(mapVoiceErrorToArabic('error_network'), contains('إنترنت'));
+      expect(mapVoiceErrorToArabic('error_no_match'), contains('كلام واضح'));
+      expect(mapVoiceErrorToArabic('error_permission'), contains('الميكروفون'));
+      expect(mapVoiceErrorToArabic('error_busy'), contains('مشغول'));
     });
   });
 }
