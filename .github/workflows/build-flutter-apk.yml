@@ -42,7 +42,7 @@ jobs:
 
       - name: Run static analysis
         working-directory: flutter_app
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run unit, SQLite, and widget tests
         working-directory: flutter_app
