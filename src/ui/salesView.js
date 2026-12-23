@@ -676,7 +676,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         selectedCustomerId = '';
         showQuickCustomer = false;
         searchQuery = '';
-        quickAddBarcode = null;
+        quickAddDraft = null;
         notify(
           sale.paymentMethod === 'credit'
             ? `تم تسجيل الفاتورة على حساب ${sale.customerName} (${formatCurrency(sale.debtAmountSyp, currency)} دين)`
