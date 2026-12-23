@@ -1,12 +1,12 @@
-const CACHE_NAME = 'khair-al-sham-v15';
+const CACHE_NAME = 'khair-al-sham-v16';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './styles/app.css?v=15',
-  './src/app.js',
+  './styles/app.css?v=16',
+  './src/app.js?v=16',
   './src/utils/format.js',
   './src/utils/xlsxReader.js',
   './src/utils/voiceInput.js',
@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
@@ -59,6 +59,6 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

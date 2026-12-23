@@ -108,10 +108,12 @@ export function createProductsView({ store, getState, refreshState, notify }) {
 
     target.innerHTML = `
       <div class="card">
-        <div class="row" style="gap:6px;">
-          <input id="product-search" type="search" placeholder="ابحث بالاسم أو التصنيف أو امسح الباركود..." value="${escapeHtml(searchQuery)}" />
-          <button type="button" id="btn-voice-product-search" class="btn btn-secondary btn-icon btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
-          <button type="button" id="btn-add-product" class="btn btn-primary" style="white-space:nowrap;">+ مادة</button>
+        <div class="pos-search-form">
+          <input id="product-search" class="pos-search-input" type="search" placeholder="ابحث بالاسم أو التصنيف أو امسح الباركود..." value="${escapeHtml(searchQuery)}" />
+          <div class="pos-search-actions pos-search-actions-2">
+            <button type="button" id="btn-voice-product-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤 بحث صوتي</button>
+            <button type="button" id="btn-add-product" class="btn btn-primary">+ إضافة مادة</button>
+          </div>
         </div>
       </div>
 

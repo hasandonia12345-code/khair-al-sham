@@ -27,11 +27,14 @@ export function confirmAction({
 
     backdrop.innerHTML = `
       <div class="modal-dialog">
+        <div class="modal-icon ${danger ? 'modal-icon-danger' : 'modal-icon-info'}" aria-hidden="true">
+          ${danger ? '⚠️' : 'ℹ️'}
+        </div>
         <h3 id="app-confirm-title" class="modal-title">${escapeHtml(title)}</h3>
-        <p class="modal-message">${escapeHtml(message).replace(/\n/g, '<br>')}</p>
+        <div class="modal-message">${escapeHtml(message).replace(/\n/g, '<br>')}</div>
         <div class="modal-actions">
-          <button type="button" id="app-confirm-cancel" class="btn btn-secondary">${escapeHtml(cancelText)}</button>
           <button type="button" id="app-confirm-ok" class="btn ${danger ? 'btn-danger-solid' : 'btn-primary'}">${escapeHtml(confirmText)}</button>
+          <button type="button" id="app-confirm-cancel" class="btn btn-secondary">${escapeHtml(cancelText)}</button>
         </div>
       </div>
     `;

@@ -228,11 +228,13 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       <div class="pos-layout">
         <div class="pos-col-main">
       <div class="card">
-        <form id="pos-scan-form" class="row" style="gap:6px;">
-          <input id="pos-barcode-input" type="search" placeholder="امسح الباركود أو ابحث باسم المادة..." value="${escapeHtml(searchQuery)}" autocomplete="off" />
-          <button type="button" id="btn-voice-pos-search" class="btn btn-secondary btn-icon btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤</button>
-          <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary btn-icon" title="مسح بالكاميرا" aria-label="مسح بالكاميرا">📷</button>
-          <button type="submit" class="btn btn-primary" style="white-space:nowrap;">إضافة</button>
+        <form id="pos-scan-form" class="pos-search-form">
+          <input id="pos-barcode-input" class="pos-search-input" type="search" placeholder="امسح الباركود أو ابحث باسم المادة..." value="${escapeHtml(searchQuery)}" autocomplete="off" />
+          <div class="pos-search-actions">
+            <button type="button" id="btn-scan-pos-barcode" class="btn btn-secondary" title="مسح بالكاميرا" aria-label="مسح بالكاميرا">📷 كاميرا</button>
+            <button type="button" id="btn-voice-pos-search" class="btn btn-secondary btn-voice" title="بحث صوتي بالعربية" aria-label="بحث صوتي بالعربية" aria-pressed="false">🎤 صوت</button>
+            <button type="submit" class="btn btn-primary">إضافة</button>
+          </div>
         </form>
         ${
           searchMatches.length
