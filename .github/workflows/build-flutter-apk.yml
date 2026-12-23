@@ -62,6 +62,21 @@ jobs:
       - name: Copy APK with friendly name
         run: cp flutter_app/build/app/outputs/flutter-apk/app-release.apk khair-al-sham-android.apk
 
+      - name: Publish direct APK mirror to orphan apk-latest branch
+        run: |
+          VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}')
+          TAG="v${VERSION/+/-b}"
+          mkdir -p /tmp/apk-mirror
+          cp khair-al-sham-android.apk /tmp/apk-mirror/khair-al-sham-android.apk
+          printf '{"version":"%s","tag":"%s"}\n' "$VERSION" "$TAG" > /tmp/apk-mirror/version.json
+          cd /tmp/apk-mirror
+          git init -b apk-latest
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add khair-al-sham-android.apk version.json
+          git commit -m "chore: publish APK $TAG"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-latest:apk-latest
+
       - name: Publish GitHub Release for In-App Updates
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

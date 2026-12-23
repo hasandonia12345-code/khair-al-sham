@@ -8,6 +8,9 @@ import 'package:path_provider/path_provider.dart';
 const String githubReleasesLatestUrl =
     'https://api.github.com/repos/hasandonia12345-code/khair-al-sham/releases/latest';
 
+const String directApkMirrorUrl =
+    'https://raw.githubusercontent.com/hasandonia12345-code/khair-al-sham/apk-latest/khair-al-sham-android.apk';
+
 int parseBuildNumberFromTag(String tag) {
   final clean = tag.trim();
   final match = RegExp(r'(?:-b|\+)(\d+)$').firstMatch(clean);
@@ -78,24 +81,23 @@ class AppUpdateService {
       final notes = (jsonMap['body'] ?? '').toString().trim();
       final latestBuild = parseBuildNumberFromTag(tag);
 
-      var apkUrl = '';
+      var releaseApkUrl = '';
       final assets = (jsonMap['assets'] as List?) ?? const [];
       for (final item in assets) {
         if (item is Map) {
           final name = (item['name'] ?? '').toString().toLowerCase();
           final url = (item['browser_download_url'] ?? '').toString();
           if (name.endsWith('.apk') && url.isNotEmpty) {
-            apkUrl = url;
+            releaseApkUrl = url;
             break;
           }
         }
       }
 
       final hasUpdate = isNewerRelease(
-            currentBuild: current.buildNumber,
-            latestBuild: latestBuild,
-          ) &&
-          apkUrl.isNotEmpty;
+        currentBuild: current.buildNumber,
+        latestBuild: latestBuild,
+      );
 
       return AppUpdateInfo(
         currentVersion: current.version,
@@ -103,9 +105,44 @@ class AppUpdateService {
         latestTag: tag,
         latestBuild: latestBuild,
         hasUpdate: hasUpdate,
-        downloadUrl: apkUrl,
+        downloadUrl: releaseApkUrl.isNotEmpty ? releaseApkUrl : directApkMirrorUrl,
         notes: notes,
       );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<bool> _downloadToFile(
+    String url,
+    File targetFile, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(HttpHeaders.userAgentHeader, 'khair-al-sham-android');
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        return false;
+      }
+
+      final totalBytes = response.contentLength;
+      var receivedBytes = 0;
+      final sink = targetFile.openWrite();
+
+      await for (final chunk in response) {
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        if (totalBytes > 0) {
+          onProgress?.call((receivedBytes / totalBytes).clamp(0.0, 1.0));
+        }
+      }
+      await sink.flush();
+      await sink.close();
+      return receivedBytes > 100000;
+    } catch (_) {
+      return false;
     } finally {
       client.close(force: true);
     }
@@ -121,30 +158,23 @@ class AppUpdateService {
       await apkFile.delete();
     }
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(Uri.parse(downloadUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'khair-al-sham-android');
-      final response = await request.close();
-      if (response.statusCode != 200) {
-        return 'تعذّر تحميل ملف التحديث (رمز ${response.statusCode})';
-      }
+    // Try direct raw.githubusercontent.com mirror first (works without VPN when release-assets is blocked)
+    final urlsToTry = <String>[
+      directApkMirrorUrl,
+      if (downloadUrl.isNotEmpty && downloadUrl != directApkMirrorUrl) downloadUrl,
+    ];
 
-      final totalBytes = response.contentLength;
-      var receivedBytes = 0;
-      final sink = apkFile.openWrite();
-
-      await for (final chunk in response) {
-        sink.add(chunk);
-        receivedBytes += chunk.length;
-        if (totalBytes > 0) {
-          onProgress?.call((receivedBytes / totalBytes).clamp(0.0, 1.0));
-        }
+    var downloaded = false;
+    for (final url in urlsToTry) {
+      onProgress?.call(0.0);
+      if (await _downloadToFile(url, apkFile, onProgress: onProgress)) {
+        downloaded = true;
+        break;
       }
-      await sink.flush();
-      await sink.close();
-    } finally {
-      client.close(force: true);
+    }
+
+    if (!downloaded) {
+      return 'تعذّر تحميل ملف التحديث من الخادم — تأكد من اتصال الإنترنت أو فعّل VPN مؤقتاً.';
     }
 
     onProgress?.call(1.0);
