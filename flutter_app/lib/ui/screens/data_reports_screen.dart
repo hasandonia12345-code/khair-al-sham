@@ -1,0 +1,431 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../data/app_state.dart';
+import '../../domain/import_parser.dart';
+import '../../domain/pricing.dart';
+import '../../domain/reports_logic.dart';
+import '../widgets/confirm_dialog.dart';
+
+class DataReportsScreen extends StatefulWidget {
+  const DataReportsScreen({super.key});
+
+  @override
+  State<DataReportsScreen> createState() => _DataReportsScreenState();
+}
+
+class _DataReportsScreenState extends State<DataReportsScreen> {
+  int _subTab = 0; // 0 = Reports, 1 = Backup & Import
+  String _period = 'today';
+  bool _busy = false;
+  ImportResult? _lastImportResult;
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? Colors.red.shade700 : null,
+      ),
+    );
+  }
+
+  Future<void> _exportJsonBackup(AppState state) async {
+    setState(() => _busy = true);
+    try {
+      final jsonText = state.exportBackupJson();
+      final bytes = Uint8List.fromList(utf8.encode(jsonText));
+      final now = DateTime.now();
+      final stamp =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'حفظ النسخة الاحتياطية (JSON)',
+        fileName: 'khair-al-sham-backup-$stamp.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: bytes,
+      );
+      if (saved != null) {
+        _showSnack('تم حفظ النسخة الاحتياطية بنجاح ✓');
+      }
+    } catch (e) {
+      _showSnack('تعذّر تصدير النسخة الاحتياطية: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importJsonBackup(AppState state) async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final text = utf8.decode(bytes, allowMalformed: true);
+
+      if (!mounted) return;
+      final confirmed = await showArabicConfirmDialog(
+        context,
+        title: 'استعادة النسخة الاحتياطية',
+        message: 'سيتم استبدال جميع البيانات الحالية ببيانات ملف «${picked.name}». هل تريد المتابعة؟',
+        confirmLabel: 'استعادة البيانات',
+        isDestructive: true,
+      );
+      if (!confirmed) return;
+
+      final bundle = await state.restoreFromBackupJson(text);
+      _showSnack(
+        'تمت الاستعادة ✓ (${bundle.products.length} مادة، ${bundle.sales.length} فاتورة، ${bundle.customers.length} زبون)',
+      );
+    } catch (e) {
+      _showSnack('ملف النسخة الاحتياطية غير صالح: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importExcelOrCsv(AppState state) async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx', 'csv'],
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final lowerName = picked.name.toLowerCase();
+      final rows = lowerName.endsWith('.xlsx')
+          ? parseXlsxRows(bytes)
+          : parseCsvRows(utf8.decode(bytes, allowMalformed: true));
+
+      final result = await state.importProductsBatch(rows);
+      if (mounted) {
+        setState(() => _lastImportResult = result);
+      }
+      _showSnack(
+        'تم الاستيراد ✓ (جديد: ${result.createdCount}، محدّث: ${result.updatedCount})',
+      );
+    } catch (e) {
+      _showSnack('تعذّر استيراد الملف: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('التقارير والأرباح')),
+                ButtonSegment(value: 1, label: Text('النسخ والاستيراد')),
+              ],
+              selected: {_subTab},
+              onSelectionChanged: (sel) => setState(() => _subTab = sel.first),
+            ),
+          ),
+        ),
+        Expanded(
+          child: _subTab == 0
+              ? _buildReportsView(context, state)
+              : _buildBackupImportView(context, state),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReportsView(BuildContext context, AppState state) {
+    final report = buildSalesReport(
+      sales: state.sales,
+      products: state.products,
+      period: _period,
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(value: 'today', label: Text('اليوم')),
+            ButtonSegment(value: 'week', label: Text('الأسبوع')),
+            ButtonSegment(value: 'month', label: Text('الشهر')),
+            ButtonSegment(value: 'all', label: Text('الكل')),
+          ],
+          selected: {_period},
+          onSelectionChanged: (sel) => setState(() => _period = sel.first),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'ملخص المبيعات',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                _kpiRow(context, 'إجمالي المبيعات', formatSyp(report.totalSalesSyp), highlight: true),
+                _kpiRow(context, 'المبيعات النقدية', formatSyp(report.cashSyp)),
+                _kpiRow(context, 'المبيعات الآجلة (دين)', formatSyp(report.creditSyp)),
+                _kpiRow(context, 'عدد الفواتير', '${report.invoiceCount}'),
+                _kpiRow(context, 'متوسط الفاتورة', formatSyp(report.avgInvoiceSyp)),
+                const Divider(height: 20),
+                _kpiRow(
+                  context,
+                  'الربح التقديري',
+                  formatSyp(report.estimatedProfitSyp),
+                  highlight: true,
+                ),
+                Text(
+                  'تغطية سعر الشراء: ${report.costCoveredLines} من ${report.totalLines} بند',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'أكثر 10 مواد مبيعاً',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                if (report.topProducts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('لا توجد مبيعات في هذه الفترة.', textAlign: TextAlign.center),
+                  )
+                else
+                  ...report.topProducts.map((p) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${p.name} (×${p.qty})',
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              Text('${formatSyp(p.revenueSyp)} (${p.sharePct}%)'),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: (p.sharePct.clamp(0, 100)) / 100.0,
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'المبيعات حسب الموظف',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                if (report.workerBreakdown.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('لا توجد بيانات موظفين في هذه الفترة.', textAlign: TextAlign.center),
+                  )
+                else
+                  ...report.workerBreakdown.map((w) {
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(w.workerName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text('${w.invoiceCount} فاتورة'),
+                      trailing: Text(
+                        formatSyp(w.totalSalesSyp),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _kpiRow(BuildContext context, String label, String value, {bool highlight = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(label),
+          const Spacer(),
+          Text(
+            value,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: highlight ? 16 : 14,
+              color: highlight ? Theme.of(context).colorScheme.primary : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackupImportView(BuildContext context, AppState state) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'النسخ الاحتياطي والاستعادة (JSON)',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'متوافق 100% مع نسخة الويب — يمكنك نقل جميع المواد والفواتير والديون بين الهاتف والكمبيوتر.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _exportJsonBackup(state),
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('تصدير نسخة احتياطية (JSON)'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _importJsonBackup(state),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: const Text('استعادة من ملف نسخة احتياطية'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'استيراد المواد من Excel أو CSV',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'يدعم ملفات .xlsx و .csv (نفس قالب خير الشام). يتم تحديث المادة تلقائياً إذا تطابق الباركود.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _importExcelOrCsv(state),
+                  icon: const Icon(Icons.table_chart_outlined),
+                  label: const Text('اختيار ملف Excel (.xlsx) أو CSV'),
+                ),
+                if (_lastImportResult != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'نتيجة آخر استيراد: جديد ${_lastImportResult!.createdCount} • محدّث ${_lastImportResult!.updatedCount} • متجاوز ${_lastImportResult!.skippedCount}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        if (_lastImportResult!.errors.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          ..._lastImportResult!.errors.take(5).map(
+                                (err) => Text(
+                                  '• $err',
+                                  style: TextStyle(color: Colors.red.shade600, fontSize: 12),
+                                ),
+                              ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'ملخص قاعدة البيانات المحلية (SQLite)',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Chip(label: Text('المواد: ${state.products.length}')),
+                    Chip(label: Text('الفواتير: ${state.sales.length}')),
+                    Chip(label: Text('الورديات: ${state.shifts.length}')),
+                    Chip(label: Text('النواقص اليدوية: ${state.shortages.length}')),
+                    Chip(label: Text('الزبائن: ${state.customers.length}')),
+                    Chip(label: Text('قيود الديون: ${state.debtEntries.length}')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

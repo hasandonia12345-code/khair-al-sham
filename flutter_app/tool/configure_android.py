@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Configure AndroidManifest.xml, ProGuard keep rules, and launcher icons after `flutter create --platforms=android`."""
+"""Configure AndroidManifest.xml, ProGuard keep rules, optional release signing, and launcher icons after `flutter create --platforms=android`."""
 
+import base64
+import os
 import re
 import shutil
 import subprocess
@@ -8,10 +10,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_DIR = ROOT / "android" / "app"
+ANDROID_DIR = ROOT / "android"
+APP_DIR = ANDROID_DIR / "app"
 MANIFEST_PATH = APP_DIR / "src" / "main" / "AndroidManifest.xml"
 RES_DIR = APP_DIR / "src" / "main" / "res"
 PROGUARD_PATH = APP_DIR / "proguard-rules.pro"
+KEYSTORE_PATH = APP_DIR / "upload-keystore.jks"
+KEY_PROPS_PATH = ANDROID_DIR / "key.properties"
 SOURCE_ICON = ROOT.parent / "icons" / "icon-512.png"
 
 PERMISSIONS = [
@@ -73,13 +78,38 @@ def configure_manifest() -> None:
     print("Configured AndroidManifest.xml successfully.")
 
 
+def _setup_optional_release_signing() -> bool:
+    b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
+    store_pwd = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "").strip()
+    key_alias = os.environ.get("ANDROID_KEY_ALIAS", "").strip()
+    key_pwd = os.environ.get("ANDROID_KEY_PASSWORD", "").strip()
+
+    if not (b64 and store_pwd and key_alias and key_pwd):
+        print("No release keystore secrets configured; using Flutter default debug signing.")
+        return False
+
+    KEYSTORE_PATH.write_bytes(base64.b64decode(b64))
+    KEY_PROPS_PATH.write_text(
+        f"storePassword={store_pwd}\n"
+        f"keyPassword={key_pwd}\n"
+        f"keyAlias={key_alias}\n"
+        f"storeFile=upload-keystore.jks\n",
+        encoding="utf-8",
+    )
+    print("Wrote upload-keystore.jks and key.properties from GitHub Secrets.")
+    return True
+
+
 def configure_proguard_and_gradle() -> None:
     PROGUARD_PATH.write_text(PROGUARD_RULES, encoding="utf-8")
+    has_release_signing = _setup_optional_release_signing()
+
     for gradle_name in ("build.gradle.kts", "build.gradle"):
         gradle_path = APP_DIR / gradle_name
         if not gradle_path.exists():
             continue
         text = gradle_path.read_text(encoding="utf-8")
+
         if "proguard-rules.pro" not in text and "buildTypes" in text:
             if gradle_name.endswith(".kts"):
                 text = text.replace(
@@ -93,8 +123,66 @@ def configure_proguard_and_gradle() -> None:
                     "release {\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'",
                     1,
                 )
-            gradle_path.write_text(text, encoding="utf-8")
-            print(f"Configured {gradle_name} release keep rules successfully.")
+
+        if has_release_signing and "key.properties" not in text:
+            if gradle_name.endswith(".kts"):
+                header = (
+                    "import java.util.Properties\n"
+                    "import java.io.FileInputStream\n\n"
+                    "val keystoreProperties = Properties()\n"
+                    'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+                    "if (keystorePropertiesFile.exists()) {\n"
+                    "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+                    "}\n\n"
+                )
+                text = header + text
+                signing_block = (
+                    "    signingConfigs {\n"
+                    '        create("release") {\n'
+                    '            keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+                    '            keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+                    '            storeFile = file(keystoreProperties.getProperty("storeFile"))\n'
+                    '            storePassword = keystoreProperties.getProperty("storePassword")\n'
+                    "        }\n"
+                    "    }\n\n"
+                    "    buildTypes {"
+                )
+                text = text.replace("    buildTypes {", signing_block, 1)
+                text = text.replace(
+                    'signingConfig = signingConfigs.getByName("debug")',
+                    'signingConfig = signingConfigs.getByName("release")',
+                    1,
+                )
+            else:
+                header = (
+                    "def keystoreProperties = new Properties()\n"
+                    "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                    "if (keystorePropertiesFile.exists()) {\n"
+                    "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
+                    "}\n\n"
+                )
+                text = header + text
+                signing_block = (
+                    "    signingConfigs {\n"
+                    "        release {\n"
+                    "            keyAlias keystoreProperties['keyAlias']\n"
+                    "            keyPassword keystoreProperties['keyPassword']\n"
+                    "            storeFile file(keystoreProperties['storeFile'])\n"
+                    "            storePassword keystoreProperties['storePassword']\n"
+                    "        }\n"
+                    "    }\n\n"
+                    "    buildTypes {"
+                )
+                text = text.replace("    buildTypes {", signing_block, 1)
+                text = text.replace(
+                    "signingConfig signingConfigs.debug",
+                    "signingConfig signingConfigs.release",
+                    1,
+                )
+            print(f"Configured permanent release keystore signing in {gradle_name}.")
+
+        gradle_path.write_text(text, encoding="utf-8")
+        print(f"Configured {gradle_name} release keep rules successfully.")
 
 
 def configure_icons() -> None:

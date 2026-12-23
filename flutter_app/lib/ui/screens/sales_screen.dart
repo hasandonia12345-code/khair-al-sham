@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -21,7 +23,7 @@ class SalesScreen extends StatefulWidget {
 class _SalesScreenState extends State<SalesScreen> {
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _paidController = TextEditingController();
-  final ArabicVoiceService _voice = ArabicVoiceService();
+  final ArabicVoiceService _voice = ArabicVoiceService.instance;
 
   int _subTab = 0; // 0 = POS, 1 = Today's invoices
   String _searchQuery = '';
@@ -29,6 +31,12 @@ class _SalesScreenState extends State<SalesScreen> {
   String _paymentMethod = 'cash';
   String? _selectedCustomerId;
   bool _isListening = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_voice.warmUp());
+  }
 
   @override
   void dispose() {
@@ -101,15 +109,18 @@ class _SalesScreenState extends State<SalesScreen> {
 
   Future<void> _listenArabicVoice(AppState state) async {
     await _voice.toggleListen(
-      onResult: (spoken) async {
+      onPartialResult: (partial) {
+        if (!mounted) return;
+        _searchController.text = partial;
+        setState(() => _searchQuery = partial);
+      },
+      onFinalResult: (spoken) {
         if (!mounted) return;
         _searchController.text = spoken;
         setState(() => _searchQuery = spoken);
         final matches = searchProducts(state.products, spoken);
         if (matches.length == 1) {
           _addProductToCart(state, matches.first);
-        } else if (matches.isEmpty) {
-          await _openQuickAddProduct(state, rawInput: spoken);
         }
       },
       onError: (msg) => _showSnack(msg, isError: true),
@@ -413,7 +424,7 @@ class _SalesScreenState extends State<SalesScreen> {
                             : null,
                         onPressed: () => _listenArabicVoice(state),
                         icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
-                        label: Text(_isListening ? 'استماع...' : 'صوت'),
+                        label: Text(_isListening ? 'تحدث الآن...' : 'صوت'),
                       ),
                     ),
                     const SizedBox(width: 6),

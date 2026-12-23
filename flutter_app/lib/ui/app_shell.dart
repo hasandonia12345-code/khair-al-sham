@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../domain/pricing.dart';
+import '../services/voice_service.dart';
+import 'screens/data_reports_screen.dart';
+import 'screens/debts_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/sales_screen.dart';
+import 'screens/shortages_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -16,6 +22,12 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   bool _rateExpanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(ArabicVoiceService.instance.warmUp());
+  }
 
   Future<void> _showShiftDialog(BuildContext context, AppState state) async {
     final active = state.activeShift;
@@ -117,49 +129,6 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _buildPlaceholderTab(
-    BuildContext context,
-    AppState state, {
-    required IconData icon,
-    required String title,
-    required String desc,
-  }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(desc, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    Chip(label: Text('المواد: ${state.products.length}')),
-                    Chip(label: Text('الفواتير: ${state.sales.length}')),
-                    Chip(label: Text('الزبائن: ${state.customers.length}')),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -176,31 +145,13 @@ class _AppShellState extends State<AppShell> {
         bodyContent = const ProductsScreen();
         break;
       case 2:
-        bodyContent = _buildPlaceholderTab(
-          context,
-          state,
-          icon: Icons.warning_amber_outlined,
-          title: 'النواقص والجرد',
-          desc: 'المرحلة 3: تنبيهات النواقص التلقائية والجرد السريع',
-        );
+        bodyContent = const ShortagesScreen();
         break;
       case 3:
-        bodyContent = _buildPlaceholderTab(
-          context,
-          state,
-          icon: Icons.menu_book_outlined,
-          title: 'دفتر الديون',
-          desc: 'المرحلة 3: حسابات الزبائن والدفعات',
-        );
+        bodyContent = const DebtsScreen();
         break;
       default:
-        bodyContent = _buildPlaceholderTab(
-          context,
-          state,
-          icon: Icons.bar_chart_outlined,
-          title: 'البيانات والتقارير',
-          desc: 'المرحلة 3: تقارير الأرباح، Excel، والنسخ الاحتياطي JSON',
-        );
+        bodyContent = const DataReportsScreen();
     }
 
     return Scaffold(

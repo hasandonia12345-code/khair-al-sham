@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../domain/arabic_search.dart';
+import '../domain/backup_codec.dart';
+import '../domain/import_parser.dart';
 import '../domain/pricing.dart';
 import '../domain/sales_logic.dart';
 import '../models/models.dart';
@@ -276,7 +278,75 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Customer> addQuickCustomer({required String name, String phone = ''}) async {
+  Future<void> applyStocktake(String productId, double actualQty) async {
+    if (actualQty < 0) {
+      throw ArgumentError('الكمية الفعلية يجب أن تكون رقماً غير سالب');
+    }
+    Product? target;
+    for (final p in products) {
+      if (p.id == productId) {
+        target = p;
+        break;
+      }
+    }
+    if (target == null) return;
+    final updated = target.copyWith(
+      quantity: roundQty(actualQty),
+      updatedAt: DateTime.now().toIso8601String(),
+    );
+    await db.saveProduct(updated);
+    products = await db.listProducts();
+    notifyListeners();
+  }
+
+  Future<Shortage> addManualShortage({required String name, String note = ''}) async {
+    final clean = name.trim();
+    if (clean.isEmpty) {
+      throw ArgumentError('اسم المادة أو النقص مطلوب');
+    }
+    final now = DateTime.now().toIso8601String();
+    final item = Shortage(
+      id: _uuid.v4(),
+      name: clean,
+      note: note.trim(),
+      status: 'pending',
+      createdAt: now,
+      updatedAt: now,
+    );
+    await db.saveShortage(item);
+    shortages = await db.listShortages();
+    notifyListeners();
+    return item;
+  }
+
+  Future<void> toggleShortageStatus(String id) async {
+    Shortage? target;
+    for (final s in shortages) {
+      if (s.id == id) {
+        target = s;
+        break;
+      }
+    }
+    if (target == null) return;
+    final nextStatus = target.status == 'ordered' ? 'pending' : 'ordered';
+    await db.saveShortage(
+      target.copyWith(status: nextStatus, updatedAt: DateTime.now().toIso8601String()),
+    );
+    shortages = await db.listShortages();
+    notifyListeners();
+  }
+
+  Future<void> deleteShortage(String id) async {
+    await db.deleteShortage(id);
+    shortages = await db.listShortages();
+    notifyListeners();
+  }
+
+  Future<Customer> addQuickCustomer({
+    required String name,
+    String phone = '',
+    String note = '',
+  }) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) {
       throw ArgumentError('اسم الزبون مطلوب');
@@ -292,6 +362,7 @@ class AppState extends ChangeNotifier {
       id: _uuid.v4(),
       name: cleanName,
       phone: normalizeDigits(phone).replaceAll(RegExp(r'\s+'), ''),
+      note: note.trim(),
       createdAt: now,
       updatedAt: now,
     );
@@ -299,6 +370,46 @@ class AppState extends ChangeNotifier {
     customers = await db.listCustomers();
     notifyListeners();
     return customer;
+  }
+
+  Future<void> deleteCustomer(String customerId) async {
+    await db.deleteCustomer(customerId);
+    for (final entry in debtEntries.where((e) => e.customerId == customerId).toList()) {
+      await db.deleteDebtEntry(entry.id);
+    }
+    customers = await db.listCustomers();
+    debtEntries = await db.listDebtEntries();
+    notifyListeners();
+  }
+
+  Future<DebtEntry> addDebtEntry({
+    required String customerId,
+    required String type,
+    required int amountSyp,
+    String note = '',
+  }) async {
+    if (amountSyp <= 0) {
+      throw ArgumentError('المبلغ يجب أن يكون أكبر من صفر');
+    }
+    final entry = DebtEntry(
+      id: _uuid.v4(),
+      customerId: customerId,
+      type: type == 'payment' ? 'payment' : 'debt',
+      amountSyp: amountSyp,
+      note: note.trim(),
+      workerName: activeShift?.workerName ?? '',
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    await db.saveDebtEntry(entry);
+    debtEntries = await db.listDebtEntries();
+    notifyListeners();
+    return entry;
+  }
+
+  Future<void> deleteDebtEntry(String id) async {
+    await db.deleteDebtEntry(id);
+    debtEntries = await db.listDebtEntries();
+    notifyListeners();
   }
 
   Future<Sale> completeSale({
@@ -378,5 +489,38 @@ class AppState extends ChangeNotifier {
     }
 
     await reloadAll();
+  }
+
+  String exportBackupJson() {
+    return encodeBackupJson(
+      settings: settings,
+      products: products,
+      shifts: shifts,
+      sales: sales,
+      shortages: shortages,
+      customers: customers,
+      debtEntries: debtEntries,
+    );
+  }
+
+  Future<BackupBundle> restoreFromBackupJson(String jsonText) async {
+    final bundle = parseBackupJson(jsonText);
+    await db.restoreBackup(bundle);
+    await reloadAll();
+    return bundle;
+  }
+
+  Future<ImportResult> importProductsBatch(List<List<String>> rows) async {
+    final result = importProductsFromRows(
+      rows,
+      products,
+      exchangeRate: settings.exchangeRate,
+    );
+    for (final p in result.toSave) {
+      await db.saveProduct(p);
+    }
+    products = await db.listProducts();
+    notifyListeners();
+    return result;
   }
 }

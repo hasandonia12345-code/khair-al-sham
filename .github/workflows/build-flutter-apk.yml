@@ -32,8 +32,13 @@ jobs:
         working-directory: flutter_app
         run: flutter create --platforms=android --org com.khairalsham --project-name khair_al_sham .
 
-      - name: Configure Arabic label, permissions, ProGuard, and launcher icon
+      - name: Configure Arabic label, permissions, ProGuard, signing, and launcher icon
         working-directory: flutter_app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 tool/configure_android.py
 
       - name: Install Dart dependencies

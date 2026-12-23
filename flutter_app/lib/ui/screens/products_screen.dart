@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -19,10 +21,16 @@ class ProductsScreen extends StatefulWidget {
 
 class _ProductsScreenState extends State<ProductsScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final ArabicVoiceService _voice = ArabicVoiceService();
+  final ArabicVoiceService _voice = ArabicVoiceService.instance;
   String _searchQuery = '';
   String _selectedCategory = 'الكل';
   bool _isListening = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_voice.warmUp());
+  }
 
   @override
   void dispose() {
@@ -50,7 +58,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   Future<void> _voiceForSearch() async {
     await _voice.toggleListen(
-      onResult: (text) {
+      onPartialResult: (partial) {
+        if (!mounted) return;
+        _searchController.text = partial;
+        setState(() => _searchQuery = partial);
+      },
+      onFinalResult: (text) {
         if (!mounted) return;
         _searchController.text = text;
         setState(() => _searchQuery = text);
@@ -83,6 +96,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
     var currency = 'usd';
     var unit = editing?.unit ?? 'piece';
     var listeningForm = false;
+
+    void applySpokenToForm(String spoken, void Function(VoidCallback) setSheetState) {
+      final parsed = parseSpokenProductEntry(spoken);
+      setSheetState(() {
+        if (parsed.name.isNotEmpty) nameCtrl.text = parsed.name;
+        if (parsed.price != null) priceCtrl.text = parsed.price!;
+        if (parsed.currency != null) currency = parsed.currency!;
+        if (parsed.unit != null) unit = parsed.unit!;
+      });
+    }
 
     await showModalBottomSheet<void>(
       context: context,
@@ -121,15 +144,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           color: listeningForm ? Colors.red : null,
                           onPressed: () async {
                             await _voice.toggleListen(
-                              onResult: (spoken) {
-                                final parsed = parseSpokenProductEntry(spoken);
-                                setSheetState(() {
-                                  if (parsed.name.isNotEmpty) nameCtrl.text = parsed.name;
-                                  if (parsed.price != null) priceCtrl.text = parsed.price!;
-                                  if (parsed.currency != null) currency = parsed.currency!;
-                                  if (parsed.unit != null) unit = parsed.unit!;
-                                });
-                              },
+                              onPartialResult: (partial) => applySpokenToForm(partial, setSheetState),
+                              onFinalResult: (spoken) => applySpokenToForm(spoken, setSheetState),
                               onError: (msg) => _showSnack(msg, isError: true),
                               onListeningChanged: (val) => setSheetState(() => listeningForm = val),
                             );
@@ -389,7 +405,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             : null,
                         onPressed: _voiceForSearch,
                         icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
-                        label: Text(_isListening ? 'جاري الاستماع...' : 'صوت'),
+                        label: Text(_isListening ? 'تحدث الآن...' : 'صوت'),
                       ),
                     ),
                     const SizedBox(width: 8),
