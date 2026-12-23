@@ -12,7 +12,7 @@ const _themePrefKey = 'khair_al_sham_theme';
 class AppState extends ChangeNotifier {
   AppState({required this.db});
 
-  final AppDatabase db;
+  final AppStore db;
 
   AppSettings settings = const AppSettings();
   List<Product> products = const [];

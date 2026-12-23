@@ -4,7 +4,145 @@ import 'package:sqflite/sqflite.dart';
 import '../domain/backup_codec.dart';
 import '../models/models.dart';
 
-class AppDatabase {
+abstract class AppStore {
+  Future<AppSettings> getSettings();
+  Future<void> saveSettings(AppSettings settings);
+
+  Future<List<Product>> listProducts();
+  Future<void> saveProduct(Product product);
+  Future<void> deleteProduct(String id);
+
+  Future<List<Shift>> listShifts();
+  Future<void> saveShift(Shift shift);
+
+  Future<List<Sale>> listSales();
+  Future<void> saveSale(Sale sale);
+
+  Future<List<Shortage>> listShortages();
+  Future<void> saveShortage(Shortage item);
+  Future<void> deleteShortage(String id);
+
+  Future<List<Customer>> listCustomers();
+  Future<void> saveCustomer(Customer customer);
+  Future<void> deleteCustomer(String id);
+
+  Future<List<DebtEntry>> listDebtEntries();
+  Future<void> saveDebtEntry(DebtEntry entry);
+  Future<void> deleteDebtEntry(String id);
+
+  Future<void> restoreBackup(BackupBundle bundle);
+}
+
+class InMemoryAppStore implements AppStore {
+  AppSettings _settings = const AppSettings();
+  final Map<String, Product> _products = {};
+  final Map<String, Shift> _shifts = {};
+  final Map<String, Sale> _sales = {};
+  final Map<String, Shortage> _shortages = {};
+  final Map<String, Customer> _customers = {};
+  final Map<String, DebtEntry> _debtEntries = {};
+
+  @override
+  Future<AppSettings> getSettings() async => _settings;
+
+  @override
+  Future<void> saveSettings(AppSettings settings) async {
+    _settings = settings;
+  }
+
+  @override
+  Future<List<Product>> listProducts() async => _products.values.toList();
+
+  @override
+  Future<void> saveProduct(Product product) async {
+    _products[product.id] = product;
+  }
+
+  @override
+  Future<void> deleteProduct(String id) async {
+    _products.remove(id);
+  }
+
+  @override
+  Future<List<Shift>> listShifts() async => _shifts.values.toList();
+
+  @override
+  Future<void> saveShift(Shift shift) async {
+    _shifts[shift.id] = shift;
+  }
+
+  @override
+  Future<List<Sale>> listSales() async => _sales.values.toList();
+
+  @override
+  Future<void> saveSale(Sale sale) async {
+    _sales[sale.id] = sale;
+  }
+
+  @override
+  Future<List<Shortage>> listShortages() async => _shortages.values.toList();
+
+  @override
+  Future<void> saveShortage(Shortage item) async {
+    _shortages[item.id] = item;
+  }
+
+  @override
+  Future<void> deleteShortage(String id) async {
+    _shortages.remove(id);
+  }
+
+  @override
+  Future<List<Customer>> listCustomers() async => _customers.values.toList();
+
+  @override
+  Future<void> saveCustomer(Customer customer) async {
+    _customers[customer.id] = customer;
+  }
+
+  @override
+  Future<void> deleteCustomer(String id) async {
+    _customers.remove(id);
+  }
+
+  @override
+  Future<List<DebtEntry>> listDebtEntries() async => _debtEntries.values.toList();
+
+  @override
+  Future<void> saveDebtEntry(DebtEntry entry) async {
+    _debtEntries[entry.id] = entry;
+  }
+
+  @override
+  Future<void> deleteDebtEntry(String id) async {
+    _debtEntries.remove(id);
+  }
+
+  @override
+  Future<void> restoreBackup(BackupBundle bundle) async {
+    _settings = bundle.settings;
+    _products
+      ..clear()
+      ..addEntries(bundle.products.map((e) => MapEntry(e.id, e)));
+    _shifts
+      ..clear()
+      ..addEntries(bundle.shifts.map((e) => MapEntry(e.id, e)));
+    _sales
+      ..clear()
+      ..addEntries(bundle.sales.map((e) => MapEntry(e.id, e)));
+    _shortages
+      ..clear()
+      ..addEntries(bundle.shortages.map((e) => MapEntry(e.id, e)));
+    _customers
+      ..clear()
+      ..addEntries(bundle.customers.map((e) => MapEntry(e.id, e)));
+    _debtEntries
+      ..clear()
+      ..addEntries(bundle.debtEntries.map((e) => MapEntry(e.id, e)));
+  }
+}
+
+class AppDatabase implements AppStore {
   AppDatabase._(this._db);
 
   final Database _db;
@@ -118,6 +256,7 @@ class AppDatabase {
 
   Future<void> close() => _db.close();
 
+  @override
   Future<AppSettings> getSettings() async {
     final rows = await _db.query('settings', where: 'key = ?', whereArgs: ['app']);
     if (rows.isEmpty) return const AppSettings();
@@ -128,6 +267,7 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> saveSettings(AppSettings settings) async {
     await _db.insert(
       'settings',
@@ -140,11 +280,13 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<List<Product>> listProducts() async {
     final rows = await _db.query('products', orderBy: 'updated_at DESC');
     return rows.map(Product.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveProduct(Product product) async {
     await _db.insert(
       'products',
@@ -153,15 +295,18 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> deleteProduct(String id) async {
     await _db.delete('products', where: 'id = ?', whereArgs: [id]);
   }
 
+  @override
   Future<List<Shift>> listShifts() async {
     final rows = await _db.query('shifts', orderBy: 'opened_at DESC');
     return rows.map(Shift.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveShift(Shift shift) async {
     await _db.insert(
       'shifts',
@@ -170,11 +315,13 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<List<Sale>> listSales() async {
     final rows = await _db.query('sales', orderBy: 'created_at DESC');
     return rows.map(Sale.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveSale(Sale sale) async {
     await _db.insert(
       'sales',
@@ -183,11 +330,13 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<List<Shortage>> listShortages() async {
     final rows = await _db.query('shortages', orderBy: 'created_at DESC');
     return rows.map(Shortage.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveShortage(Shortage item) async {
     await _db.insert(
       'shortages',
@@ -196,15 +345,18 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> deleteShortage(String id) async {
     await _db.delete('shortages', where: 'id = ?', whereArgs: [id]);
   }
 
+  @override
   Future<List<Customer>> listCustomers() async {
     final rows = await _db.query('customers', orderBy: 'name ASC');
     return rows.map(Customer.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveCustomer(Customer customer) async {
     await _db.insert(
       'customers',
@@ -213,15 +365,18 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> deleteCustomer(String id) async {
     await _db.delete('customers', where: 'id = ?', whereArgs: [id]);
   }
 
+  @override
   Future<List<DebtEntry>> listDebtEntries() async {
     final rows = await _db.query('debt_entries', orderBy: 'created_at DESC');
     return rows.map(DebtEntry.fromDbMap).toList();
   }
 
+  @override
   Future<void> saveDebtEntry(DebtEntry entry) async {
     await _db.insert(
       'debt_entries',
@@ -230,10 +385,12 @@ class AppDatabase {
     );
   }
 
+  @override
   Future<void> deleteDebtEntry(String id) async {
     await _db.delete('debt_entries', where: 'id = ?', whereArgs: [id]);
   }
 
+  @override
   Future<void> restoreBackup(BackupBundle bundle) async {
     await _db.transaction((txn) async {
       for (final table in const [
