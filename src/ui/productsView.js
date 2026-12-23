@@ -50,7 +50,7 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const exchangeRate = settings.exchangeRate || 15000;
 
     container.innerHTML = `
-      <form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
+      <form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:var(--border);">
         <div class="row" style="align-items:flex-end;">
           <div class="field" style="flex:1; margin-bottom:0;">
             <label for="daily-exchange-rate">سعر صرف الدولار اليوم (${escapeHtml(currency)})</label>

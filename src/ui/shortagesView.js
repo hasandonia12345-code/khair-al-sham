@@ -199,14 +199,14 @@ export function createShortagesView({ store, getState, refreshState, notify }) {
       try {
         const d = calculateStocktakeDiff(selected, actualQtyInput);
         if (d.status === 'match') {
-          diffHtml = `<div class="badge" style="background:#e8f5e9; color:#1b5e20; font-size:0.95rem; padding:6px 12px;">مطابق تماماً (الفرق: 0)</div>`;
+          diffHtml = `<div class="badge" style="background:var(--success-bg); color:var(--success-text); font-size:0.95rem; padding:6px 12px;">مطابق تماماً (الفرق: 0)</div>`;
         } else if (d.status === 'shortage') {
-          diffHtml = `<div class="badge badge-warn" style="background:#ffebee; color:#b71c1c; font-size:0.95rem; padding:6px 12px;">عجز: ${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
+          diffHtml = `<div class="badge badge-warn" style="background:var(--danger-soft); color:var(--danger-text); font-size:0.95rem; padding:6px 12px;">عجز: ${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
         } else {
-          diffHtml = `<div class="badge" style="background:#e3f2fd; color:#0d47a1; font-size:0.95rem; padding:6px 12px;">زيادة: +${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
+          diffHtml = `<div class="badge" style="background:var(--info-bg); color:var(--info-text); font-size:0.95rem; padding:6px 12px;">زيادة: +${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
         }
       } catch (err) {
-        diffHtml = `<div style="color:#b71c1c; font-size:0.88rem;">${escapeHtml(err.message)}</div>`;
+        diffHtml = `<div style="color:var(--danger-text); font-size:0.88rem;">${escapeHtml(err.message)}</div>`;
       }
     }
 
@@ -238,7 +238,7 @@ export function createShortagesView({ store, getState, refreshState, notify }) {
 
       ${
         selected
-          ? `<form id="st-apply-form" class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
+          ? `<form id="st-apply-form" class="card" style="background:var(--surface-soft); border-color:var(--border);">
               <h2 class="card-title">${escapeHtml(selected.name)}</h2>
               <div class="preview-row" style="margin-bottom:10px;">
                 <span>الكمية المسجّلة في التطبيق</span>
@@ -331,14 +331,14 @@ export function createShortagesView({ store, getState, refreshState, notify }) {
         try {
           const d = calculateStocktakeDiff(selected, actualQtyInput);
           if (d.status === 'match') {
-            diffBox.innerHTML = `<div class="badge" style="background:#e8f5e9; color:#1b5e20; font-size:0.95rem; padding:6px 12px;">مطابق تماماً (الفرق: 0)</div>`;
+            diffBox.innerHTML = `<div class="badge" style="background:var(--success-bg); color:var(--success-text); font-size:0.95rem; padding:6px 12px;">مطابق تماماً (الفرق: 0)</div>`;
           } else if (d.status === 'shortage') {
-            diffBox.innerHTML = `<div class="badge badge-warn" style="background:#ffebee; color:#b71c1c; font-size:0.95rem; padding:6px 12px;">عجز: ${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
+            diffBox.innerHTML = `<div class="badge badge-warn" style="background:var(--danger-soft); color:var(--danger-text); font-size:0.95rem; padding:6px 12px;">عجز: ${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
           } else {
-            diffBox.innerHTML = `<div class="badge" style="background:#e3f2fd; color:#0d47a1; font-size:0.95rem; padding:6px 12px;">زيادة: +${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
+            diffBox.innerHTML = `<div class="badge" style="background:var(--info-bg); color:var(--info-text); font-size:0.95rem; padding:6px 12px;">زيادة: +${escapeHtml(d.diff)} ${unitLabel(d.unit)}</div>`;
           }
         } catch (err) {
-          diffBox.innerHTML = `<div style="color:#b71c1c; font-size:0.88rem;">${escapeHtml(err.message)}</div>`;
+          diffBox.innerHTML = `<div style="color:var(--danger-text); font-size:0.88rem;">${escapeHtml(err.message)}</div>`;
         }
       });
     }

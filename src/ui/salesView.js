@@ -105,16 +105,16 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     if (paymentMethod === 'credit') {
       if (labelEl) labelEl.textContent = 'يُسجّل ديناً على الزبون';
       changeBox.textContent = formatCurrency(totals.debtAmountSyp, currency);
-      changeBox.style.background = totals.debtAmountSyp > 0 ? '#fff3e0' : 'var(--surface-soft)';
-      changeBox.style.color = totals.debtAmountSyp > 0 ? '#e65100' : 'var(--primary-dark)';
+      changeBox.style.background = totals.debtAmountSyp > 0 ? 'var(--warn-soft-bg)' : 'var(--surface-soft)';
+      changeBox.style.color = totals.debtAmountSyp > 0 ? 'var(--warn-soft-text)' : 'var(--primary-dark)';
       return;
     }
 
     if (totals.shortfallSyp > 0) {
       if (labelEl) labelEl.textContent = 'المبلغ الناقص';
       changeBox.textContent = formatCurrency(totals.shortfallSyp, currency);
-      changeBox.style.background = '#ffebee';
-      changeBox.style.color = '#b71c1c';
+      changeBox.style.background = 'var(--danger-soft)';
+      changeBox.style.color = 'var(--danger-text)';
     } else {
       if (labelEl) labelEl.textContent = 'الباقي للزبون';
       changeBox.textContent = formatCurrency(totals.changeSyp, currency);
@@ -186,18 +186,18 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     const boxBg =
       paymentMethod === 'credit'
         ? totals.debtAmountSyp > 0
-          ? '#fff3e0'
+          ? 'var(--warn-soft-bg)'
           : 'var(--surface-soft)'
         : totals.shortfallSyp > 0
-          ? '#ffebee'
+          ? 'var(--danger-soft)'
           : 'var(--surface-soft)';
     const boxColor =
       paymentMethod === 'credit'
         ? totals.debtAmountSyp > 0
-          ? '#e65100'
+          ? 'var(--warn-soft-text)'
           : 'var(--primary-dark)'
         : totals.shortfallSyp > 0
-          ? '#b71c1c'
+          ? 'var(--danger-text)'
           : 'var(--primary-dark)';
     const boxLabel =
       paymentMethod === 'credit'
@@ -213,7 +213,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           : totals.changeSyp;
 
     target.innerHTML = `
-      <div class="card" style="background:var(--surface-soft); border-color:#b7d7c5; padding:10px 14px;">
+      <div class="card" style="background:var(--surface-soft); border-color:var(--border); padding:10px 14px;">
         <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
           <div>
             <strong>وردية: ${escapeHtml(activeShift.workerName)}</strong>
@@ -728,11 +728,11 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
           <div style="font-size:0.82rem; color:var(--muted);">النقد المقبوض</div>
-          <strong style="color:#1b5e20;">${escapeHtml(formatCurrency(todaySummary.cashSyp, currency))}</strong>
+          <strong style="color:var(--success-text);">${escapeHtml(formatCurrency(todaySummary.cashSyp, currency))}</strong>
         </div>
         <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
           <div style="font-size:0.82rem; color:var(--muted);">الآجل (دين)</div>
-          <strong style="color:${todaySummary.creditSyp > 0 ? '#e65100' : 'var(--muted)'};">${escapeHtml(formatCurrency(todaySummary.creditSyp, currency))}</strong>
+          <strong style="color:${todaySummary.creditSyp > 0 ? 'var(--warn-soft-text)' : 'var(--muted)'};">${escapeHtml(formatCurrency(todaySummary.creditSyp, currency))}</strong>
         </div>
       </div>
 
@@ -770,7 +770,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                         <div>
                           <div class="product-name" style="${isVoided ? 'text-decoration:line-through;' : ''}">
                             ${escapeHtml(formatCurrency(sale.totalSyp, currency))}
-                            ${isCredit ? `<span class="badge badge-warn" style="background:#fff3e0; color:#e65100;">دين: ${escapeHtml(sale.customerName || 'زبون')}</span>` : ''}
+                            ${isCredit ? `<span class="badge badge-warn" style="background:var(--warn-soft-bg); color:var(--warn-soft-text);">دين: ${escapeHtml(sale.customerName || 'زبون')}</span>` : ''}
                             ${isVoided ? '<span class="badge badge-warn">ملغاة</span>' : ''}
                             <span style="font-size:0.8rem; color:var(--muted); margin-right:6px;">${isExpanded ? '▴ إخفاء' : '▾ التفاصيل'}</span>
                           </div>
@@ -808,7 +808,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                                 <span>المدفوع نقداً: ${escapeHtml(formatCurrency(sale.paidSyp ?? sale.totalSyp, currency))}</span>
                                 ${
                                   isCredit
-                                    ? `<span style="color:#e65100; font-weight:700;">المسجّل ديناً: ${escapeHtml(formatCurrency(sale.debtAmountSyp || 0, currency))}</span>`
+                                    ? `<span style="color:var(--warn-soft-text); font-weight:700;">المسجّل ديناً: ${escapeHtml(formatCurrency(sale.debtAmountSyp || 0, currency))}</span>`
                                     : `<span>الباقي: ${escapeHtml(formatCurrency(sale.changeSyp ?? 0, currency))}</span>`
                                 }
                               </div>

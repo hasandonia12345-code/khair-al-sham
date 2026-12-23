@@ -69,7 +69,7 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="card" style="margin-bottom:0; text-align:center;">
           <div style="font-size:0.85rem; color:var(--muted);">إجمالي الديون المستحقة</div>
-          <div class="price-tag" style="font-size:1.25rem; margin-top:4px; color:${summary.totalDebtSyp > 0 ? '#b71c1c' : 'var(--primary-dark)'};">
+          <div class="price-tag" style="font-size:1.25rem; margin-top:4px; color:${summary.totalDebtSyp > 0 ? 'var(--danger-text)' : 'var(--primary-dark)'};">
             ${escapeHtml(formatCurrency(summary.totalDebtSyp, currency))}
           </div>
         </div>
@@ -88,7 +88,7 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
 
       ${
         showAddForm
-          ? `<form id="add-customer-form" class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
+          ? `<form id="add-customer-form" class="card" style="background:var(--surface-soft); border-color:var(--border);">
               <h2 class="card-title">إضافة زبون جديد</h2>
               <div class="field">
                 <label for="cust-name">اسم الزبون *</label>
@@ -134,8 +134,8 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
                 <div style="text-align:left;">
                   ${
                     c.balanceSyp > 0
-                      ? `<span class="badge badge-warn" style="background:#ffebee; color:#b71c1c; font-size:0.92rem;">${escapeHtml(formatCurrency(c.balanceSyp, currency))}</span>`
-                      : `<span class="badge" style="background:#e8f5e9; color:#1b5e20;">خالٍ من الدين</span>`
+                      ? `<span class="badge badge-warn" style="background:var(--danger-soft); color:var(--danger-text); font-size:0.92rem;">${escapeHtml(formatCurrency(c.balanceSyp, currency))}</span>`
+                      : `<span class="badge" style="background:var(--success-bg); color:var(--success-text);">خالٍ من الدين</span>`
                   }
                 </div>
               </div>
@@ -219,7 +219,7 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
     const balance = calculateCustomerBalance(entries, customer.id);
 
     container.innerHTML = `
-      <div class="card" style="background:var(--surface-soft); border-color:#b7d7c5;">
+      <div class="card" style="background:var(--surface-soft); border-color:var(--border);">
         <div class="row" style="justify-content:space-between; margin-bottom:10px;">
           <button type="button" id="btn-back-customers" class="btn btn-secondary btn-sm">→ كل الزبائن</button>
           <button type="button" id="btn-delete-customer" class="btn btn-danger btn-sm">حذف الزبون</button>
@@ -229,9 +229,9 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
           ${customer.phone ? `هاتف: ${escapeHtml(customer.phone)}` : 'بدون رقم هاتف'}
           ${customer.note ? ` • ${escapeHtml(customer.note)}` : ''}
         </div>
-        <div class="preview-row" style="background:#fff; padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
+        <div class="preview-row" style="background:var(--surface); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
           <span>الرصيد المستحق حالياً</span>
-          <strong style="font-size:1.2rem; color:${balance > 0 ? '#b71c1c' : '#1b5e20'};">
+          <strong style="font-size:1.2rem; color:${balance > 0 ? 'var(--danger-text)' : 'var(--success-text)'};">
             ${escapeHtml(formatCurrency(balance, currency))}
           </strong>
         </div>
@@ -266,9 +266,9 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
                   return `
                     <div class="product-item" style="padding:10px; margin-bottom:8px;">
                       <div>
-                        <div class="product-name" style="color:${isPayment ? '#1b5e20' : '#b71c1c'};">
+                        <div class="product-name" style="color:${isPayment ? 'var(--success-text)' : 'var(--danger-text)'};">
                           ${isPayment ? '-' : '+'} ${escapeHtml(formatCurrency(e.amountSyp, currency))}
-                          <span class="badge" style="background:${isPayment ? '#e8f5e9' : '#ffebee'}; color:${isPayment ? '#1b5e20' : '#b71c1c'};">
+                          <span class="badge" style="background:${isPayment ? 'var(--success-bg)' : 'var(--danger-soft)'}; color:${isPayment ? 'var(--success-text)' : 'var(--danger-text)'};">
                             ${isPayment ? 'سداد' : e.saleId ? 'فاتورة آجلة' : 'دين'}
                           </span>
                         </div>

@@ -112,13 +112,13 @@ export function createDataView({ store, getState, refreshState, notify, updateSh
 
         ${
           importPreview
-            ? `<div style="margin-top:12px; padding:12px; border-radius:10px; background:var(--surface-soft); border:1px solid #b7d7c5;">
+            ? `<div style="margin-top:12px; padding:12px; border-radius:10px; background:var(--surface-soft); border:1px solid var(--border);">
                 <div style="font-weight:700; margin-bottom:6px;">معاينة الملف: ${escapeHtml(importPreview.fileName)}</div>
                 <div class="preview-row"><span>مواد جديدة ستُضاف</span><strong>${importPreview.result.createdCount}</strong></div>
                 <div class="preview-row"><span>مواد موجودة ستُحدّث</span><strong>${importPreview.result.updatedCount}</strong></div>
                 ${
                   importPreview.result.errors.length
-                    ? `<div style="margin-top:8px; color:#b71c1c; font-size:0.84rem;">
+                    ? `<div style="margin-top:8px; color:var(--danger-text); font-size:0.84rem;">
                         <strong>ملاحظات/أخطاء (${importPreview.result.errors.length}):</strong>
                         <ul style="margin:4px 0 0; padding-right:18px;">
                           ${importPreview.result.errors
