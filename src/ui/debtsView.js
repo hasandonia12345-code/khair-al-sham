@@ -66,16 +66,16 @@ export function createDebtsView({ store, getState, refreshState, notify }) {
       : ranked;
 
     container.innerHTML = `
-      <div class="grid-2" style="margin-bottom:12px;">
-        <div class="card" style="margin-bottom:0; text-align:center;">
-          <div style="font-size:0.85rem; color:var(--muted);">إجمالي الديون المستحقة</div>
-          <div class="price-tag" style="font-size:1.25rem; margin-top:4px; color:${summary.totalDebtSyp > 0 ? 'var(--danger-text)' : 'var(--primary-dark)'};">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">إجمالي الديون المستحقة</span>
+          <strong class="kpi-value" style="color:${summary.totalDebtSyp > 0 ? 'var(--danger-text)' : 'var(--primary-dark)'};">
             ${escapeHtml(formatCurrency(summary.totalDebtSyp, currency))}
-          </div>
+          </strong>
         </div>
-        <div class="card" style="margin-bottom:0; text-align:center;">
-          <div style="font-size:0.85rem; color:var(--muted);">زبائن عليهم دين</div>
-          <div class="price-tag" style="font-size:1.25rem; margin-top:4px;">${summary.activeDebtorsCount} / ${summary.totalCustomers}</div>
+        <div class="kpi-card">
+          <span class="kpi-label">زبائن عليهم دين</span>
+          <strong class="kpi-value">${summary.activeDebtorsCount} / ${summary.totalCustomers}</strong>
         </div>
       </div>
 

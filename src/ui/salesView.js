@@ -25,6 +25,7 @@ import {
   voidSaleRecord,
   summarizeSales,
 } from '../domain/sales.js';
+import { buildSalesReport } from '../domain/reports.js';
 import {
   createCustomerRecord,
   createDebtEntryRecord,
@@ -57,7 +58,8 @@ function formatTime(iso) {
 }
 
 export function createSalesView({ store, getState, refreshState, notify, updateShiftBadge }) {
-  let subTab = 'pos'; // 'pos' | 'summary'
+  let subTab = 'pos'; // 'pos' | 'summary' | 'reports'
+  let reportPeriod = 'week'; // 'today' | 'week' | 'month' | 'all'
   let cart = [];
   let paidSyp = '';
   let paymentMethod = 'cash'; // 'cash' | 'credit'
@@ -77,9 +79,10 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     const todaySummary = summarizeSales(sales, todayPrefix);
 
     container.innerHTML = `
-      <div class="segmented" style="grid-template-columns:1fr 1fr;" role="tablist">
+      <div class="segmented" role="tablist">
         <button type="button" class="seg-btn ${subTab === 'pos' ? 'active' : ''}" data-sales-tab="pos">شاشة البيع</button>
-        <button type="button" class="seg-btn ${subTab === 'summary' ? 'active' : ''}" data-sales-tab="summary">مبيعات اليوم (${todaySummary.invoiceCount})</button>
+        <button type="button" class="seg-btn ${subTab === 'summary' ? 'active' : ''}" data-sales-tab="summary">اليوم (${todaySummary.invoiceCount})</button>
+        <button type="button" class="seg-btn ${subTab === 'reports' ? 'active' : ''}" data-sales-tab="reports">📊 التقارير</button>
       </div>
       <div id="sales-subview"></div>
     `;
@@ -94,8 +97,10 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     const sub = container.querySelector('#sales-subview');
     if (subTab === 'pos') {
       renderPosView(sub, { products, shifts, sales, customers, activeShift, currency, exchangeRate }, container);
-    } else {
+    } else if (subTab === 'summary') {
       renderSummaryView(sub, { products, shifts, sales, debtEntries, todaySummary, todayPrefix, currency }, container);
+    } else {
+      renderReportsView(sub, { products, sales, currency }, container);
     }
   }
 
@@ -759,25 +764,22 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     const shiftRows = Object.values(todaySummary.byShift);
 
     target.innerHTML = `
-      <div class="grid-2" style="margin-bottom:10px;">
-        <div class="card" style="margin-bottom:0; text-align:center;">
-          <div style="font-size:0.85rem; color:var(--muted);">إجمالي مبيعات اليوم</div>
-          <div class="price-tag" style="font-size:1.25rem; margin-top:4px;">${escapeHtml(formatCurrency(todaySummary.totalSyp, currency))}</div>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">إجمالي اليوم</span>
+          <strong class="kpi-value">${escapeHtml(formatCurrency(todaySummary.totalSyp, currency))}</strong>
         </div>
-        <div class="card" style="margin-bottom:0; text-align:center;">
-          <div style="font-size:0.85rem; color:var(--muted);">عدد فواتير اليوم</div>
-          <div class="price-tag" style="font-size:1.25rem; margin-top:4px;">${todaySummary.invoiceCount}</div>
+        <div class="kpi-card">
+          <span class="kpi-label">عدد الفواتير</span>
+          <strong class="kpi-value">${todaySummary.invoiceCount}</strong>
         </div>
-      </div>
-
-      <div class="grid-2" style="margin-bottom:12px;">
-        <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
-          <div style="font-size:0.82rem; color:var(--muted);">النقد المقبوض</div>
-          <strong style="color:var(--success-text);">${escapeHtml(formatCurrency(todaySummary.cashSyp, currency))}</strong>
+        <div class="kpi-card">
+          <span class="kpi-label">النقد المقبوض</span>
+          <strong class="kpi-value" style="color:var(--success-text);">${escapeHtml(formatCurrency(todaySummary.cashSyp, currency))}</strong>
         </div>
-        <div class="card" style="margin-bottom:0; text-align:center; padding:10px;">
-          <div style="font-size:0.82rem; color:var(--muted);">الآجل (دين)</div>
-          <strong style="color:${todaySummary.creditSyp > 0 ? 'var(--warn-soft-text)' : 'var(--muted)'};">${escapeHtml(formatCurrency(todaySummary.creditSyp, currency))}</strong>
+        <div class="kpi-card">
+          <span class="kpi-label">الآجل (دين)</span>
+          <strong class="kpi-value" style="color:${todaySummary.creditSyp > 0 ? 'var(--warn-soft-text)' : 'var(--muted)'};">${escapeHtml(formatCurrency(todaySummary.creditSyp, currency))}</strong>
         </div>
       </div>
 
@@ -906,6 +908,106 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         } catch (err) {
           notify(err.message, true);
         }
+      });
+    });
+  }
+
+  function renderReportsView(target, ctx, rootContainer) {
+    const { products, sales, currency } = ctx;
+    const report = buildSalesReport({ sales, products, period: reportPeriod });
+    const periodLabels = {
+      today: 'اليوم',
+      week: 'آخر 7 أيام',
+      month: 'هذا الشهر',
+      all: 'الكل',
+    };
+
+    target.innerHTML = `
+      <div class="quick-chips-scroll" style="margin-bottom:12px;" role="tablist" aria-label="فترة التقرير">
+        ${Object.entries(periodLabels)
+          .map(
+            ([key, label]) =>
+              `<button type="button" class="category-chip ${reportPeriod === key ? 'active' : ''}" data-report-period="${key}">${label}</button>`
+          )
+          .join('')}
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">إجمالي المبيعات</span>
+          <strong class="kpi-value">${escapeHtml(formatCurrency(report.totalSalesSyp, currency))}</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">الربح التقديري</span>
+          <strong class="kpi-value" style="color:var(--success-text);">${
+            report.costCoveredLines > 0
+              ? escapeHtml(formatCurrency(report.estimatedProfitSyp, currency))
+              : '—'
+          }</strong>
+          <small class="kpi-sub">${
+            report.totalLines > 0
+              ? `مغطى لـ ${report.costCoveredLines}/${report.totalLines} بند بسعر شراء`
+              : 'لا توجد مبيعات بعد'
+          }</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">النقدي / الآجل</span>
+          <strong class="kpi-value" style="font-size:0.94rem; color:var(--success-text);">${escapeHtml(formatCurrency(report.cashSyp, currency))}</strong>
+          <small class="kpi-sub" style="color:${report.creditSyp > 0 ? 'var(--warn-soft-text)' : 'var(--muted)'};">دين: ${escapeHtml(formatCurrency(report.creditSyp, currency))}</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">الفواتير / المتوسط</span>
+          <strong class="kpi-value">${report.invoiceCount} فاتورة</strong>
+          <small class="kpi-sub">المتوسط: ${escapeHtml(formatCurrency(report.avgInvoiceSyp, currency))}</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">🏆 الأكثر مبيعاً (${periodLabels[reportPeriod]})</h2>
+        ${
+          report.topProducts.length === 0
+            ? `<p style="color:var(--muted); text-align:center; margin:12px 0;">لا توجد مبيعات في هذه الفترة.</p>`
+            : report.topProducts
+                .map(
+                  (item, idx) => `
+              <div class="report-item">
+                <div class="row" style="justify-content:space-between; margin-bottom:4px;">
+                  <span style="font-weight:700; font-size:0.9rem;">${idx + 1}. ${escapeHtml(item.name)} <small style="color:var(--muted);">(${escapeHtml(item.qty)})</small></span>
+                  <strong class="price-tag" style="font-size:0.9rem;">${escapeHtml(formatCurrency(item.revenueSyp, currency))}</strong>
+                </div>
+                <div class="report-bar-track">
+                  <div class="report-bar-fill" style="width:${Math.max(4, item.sharePct)}%;"></div>
+                </div>
+              </div>
+            `
+                )
+                .join('')
+        }
+      </div>
+
+      ${
+        report.workerBreakdown.length
+          ? `<div class="card">
+              <h2 class="card-title">👥 المبيعات حسب العامل</h2>
+              ${report.workerBreakdown
+                .map(
+                  (w) => `
+                <div class="preview-row">
+                  <span><strong>${escapeHtml(w.workerName)}</strong> (${w.invoiceCount} فاتورة)</span>
+                  <strong class="price-tag" style="font-size:0.92rem;">${escapeHtml(formatCurrency(w.totalSalesSyp, currency))}</strong>
+                </div>
+              `
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+    `;
+
+    target.querySelectorAll('[data-report-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        reportPeriod = btn.dataset.reportPeriod;
+        renderReportsView(target, ctx, rootContainer);
       });
     });
   }

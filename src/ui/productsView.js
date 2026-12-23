@@ -38,6 +38,8 @@ function formatUsdInput(value) {
 export function createProductsView({ store, getState, refreshState, notify }) {
   let subTab = 'list'; // 'list' | 'quick-price'
   let searchQuery = '';
+  let selectedCategory = 'all';
+  let showRateEditor = false;
   let editingProduct = null;
   let showForm = false;
   let formPriceCurrency = 'usd'; // 'usd' | 'syp'
@@ -50,15 +52,26 @@ export function createProductsView({ store, getState, refreshState, notify }) {
     const exchangeRate = settings.exchangeRate || 15000;
 
     container.innerHTML = `
-      <form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:var(--border);">
-        <div class="row" style="align-items:flex-end;">
-          <div class="field" style="flex:1; margin-bottom:0;">
-            <label for="daily-exchange-rate">سعر صرف الدولار اليوم (${escapeHtml(currency)})</label>
-            <input id="daily-exchange-rate" inputmode="decimal" required value="${escapeHtml(exchangeRate)}" />
-          </div>
-          <button type="submit" class="btn btn-primary">تحديث</button>
+      <div class="rate-strip">
+        <div class="rate-strip-info">
+          <span>💵 سعر الصرف اليوم:</span>
+          <strong class="price-tag">${escapeHtml(formatCurrency(exchangeRate, currency))}</strong>
         </div>
-      </form>
+        <button type="button" id="btn-toggle-rate" class="btn btn-secondary btn-sm">${showRateEditor ? 'إغلاق' : 'تعديل'}</button>
+      </div>
+      ${
+        showRateEditor
+          ? `<form id="exchange-rate-bar" class="card" style="background:var(--surface-soft); border-color:var(--border); padding:10px 12px;">
+              <div class="row" style="align-items:flex-end;">
+                <div class="field" style="flex:1; margin-bottom:0;">
+                  <label for="daily-exchange-rate">سعر صرف الدولار الجديد (${escapeHtml(currency)})</label>
+                  <input id="daily-exchange-rate" inputmode="decimal" required value="${escapeHtml(exchangeRate)}" />
+                </div>
+                <button type="submit" class="btn btn-primary">تحديث</button>
+              </div>
+            </form>`
+          : ''
+      }
 
       <div class="segmented" style="grid-template-columns:1fr 1fr;" role="tablist">
         <button type="button" class="seg-btn ${subTab === 'list' ? 'active' : ''}" data-subtab="list">قائمة المواد (${products.length})</button>
@@ -67,21 +80,31 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       <div id="products-subview"></div>
     `;
 
+    const toggleRateBtn = container.querySelector('#btn-toggle-rate');
+    if (toggleRateBtn) {
+      toggleRateBtn.addEventListener('click', () => {
+        showRateEditor = !showRateEditor;
+        render(container);
+      });
+    }
+
     const rateForm = container.querySelector('#exchange-rate-bar');
     const rateInput = container.querySelector('#daily-exchange-rate');
-
-    rateForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const nextRate = parseNumber(rateInput.value);
-      if (nextRate === null || nextRate <= 0) {
-        notify('يرجى إدخال سعر صرف صحيح أكبر من صفر', true);
-        return;
-      }
-      await store.saveSettings({ exchangeRate: nextRate });
-      await refreshState();
-      notify(`تم تحديث سعر الصرف إلى ${formatCurrency(nextRate, currency)}`);
-      render(container);
-    });
+    if (rateForm && rateInput) {
+      rateForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nextRate = parseNumber(rateInput.value);
+        if (nextRate === null || nextRate <= 0) {
+          notify('يرجى إدخال سعر صرف صحيح أكبر من صفر', true);
+          return;
+        }
+        await store.saveSettings({ exchangeRate: nextRate });
+        await refreshState();
+        showRateEditor = false;
+        notify(`تم تحديث سعر الصرف إلى ${formatCurrency(nextRate, currency)}`);
+        render(container);
+      });
+    }
 
     container.querySelectorAll('[data-subtab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -103,8 +126,21 @@ export function createProductsView({ store, getState, refreshState, notify }) {
   function renderListView(target, products, settings, rootContainer) {
     const currency = settings.currency || 'ل.س';
     const exchangeRate = settings.exchangeRate || 15000;
-    const filtered = searchProducts(products, searchQuery);
     const categories = getCategories(products);
+    const categoryCounts = new Map();
+    for (const p of products) {
+      const cat = (p.category || 'عام').trim() || 'عام';
+      categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+    }
+    const activeCatList = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1]);
+    if (selectedCategory !== 'all' && !categoryCounts.has(selectedCategory)) {
+      selectedCategory = 'all';
+    }
+    const baseList =
+      selectedCategory === 'all'
+        ? products
+        : products.filter((p) => ((p.category || 'عام').trim() || 'عام') === selectedCategory);
+    const filtered = searchProducts(baseList, searchQuery);
 
     target.innerHTML = `
       <div class="card">
@@ -115,6 +151,19 @@ export function createProductsView({ store, getState, refreshState, notify }) {
             <button type="button" id="btn-add-product" class="btn btn-primary">+ إضافة مادة</button>
           </div>
         </div>
+        ${
+          activeCatList.length > 1
+            ? `<div class="quick-chips-scroll" style="margin-top:10px;" aria-label="تصفية حسب التصنيف">
+                <button type="button" class="category-chip ${selectedCategory === 'all' ? 'active' : ''}" data-cat-filter="all">الكل (${products.length})</button>
+                ${activeCatList
+                  .map(
+                    ([cat, cnt]) =>
+                      `<button type="button" class="category-chip ${selectedCategory === cat ? 'active' : ''}" data-cat-filter="${escapeHtml(cat)}">${escapeHtml(cat)} (${cnt})</button>`
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
       </div>
 
       ${showForm ? renderProductForm(editingProduct, categories, settings) : ''}
@@ -163,6 +212,13 @@ export function createProductsView({ store, getState, refreshState, notify }) {
       const nextInput = target.querySelector('#product-search');
       nextInput.focus();
       nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
+    });
+
+    target.querySelectorAll('[data-cat-filter]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        selectedCategory = chip.dataset.catFilter;
+        renderListView(target, products, settings, rootContainer);
+      });
     });
 
     const voiceSearchBtn = target.querySelector('#btn-voice-product-search');
