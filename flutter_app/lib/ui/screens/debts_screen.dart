@@ -385,10 +385,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
       }
     }
 
-    final normQ = normalizeArabic(_query);
+    final normQ = normalizeArabicBase(_query);
     final filtered = state.customers.where((c) {
       if (normQ.isEmpty) return true;
-      return normalizeArabic(c.name).contains(normQ) ||
+      return normalizeArabicBase(c.name).contains(normQ) ||
           normalizeDigits(c.phone).contains(normalizeDigits(_query));
     }).toList()
       ..sort((a, b) {

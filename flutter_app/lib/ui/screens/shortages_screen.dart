@@ -412,7 +412,7 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
                         return;
                       }
                       await state.applyStocktake(selected!.id, parsedActual);
-                      _showSnack('تم حفظ جرد «${selected.name}» بنجاح ✓');
+                      _showSnack('تم حفظ جرد «${selected!.name}» بنجاح ✓');
                     },
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('حفظ الكمية الفعلية'),
