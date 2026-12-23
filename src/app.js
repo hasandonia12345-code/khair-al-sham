@@ -3,6 +3,7 @@ import { createProductsView } from './ui/productsView.js';
 import { createSalesView } from './ui/salesView.js';
 import { createShortagesView } from './ui/shortagesView.js';
 import { createDebtsView } from './ui/debtsView.js';
+import { createDataView } from './ui/dataView.js';
 import { getActiveShift } from './domain/shifts.js';
 
 let activeTab = 'sales';
@@ -83,6 +84,14 @@ async function init() {
     notify,
   });
 
+  const dataView = createDataView({
+    store,
+    getState: () => state,
+    refreshState,
+    notify,
+    updateShiftBadge,
+  });
+
   function renderCurrentTab() {
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === activeTab);
@@ -96,6 +105,8 @@ async function init() {
       shortagesView.render(mainContent);
     } else if (activeTab === 'debts') {
       debtsView.render(mainContent);
+    } else if (activeTab === 'data') {
+      dataView.render(mainContent);
     }
   }
 

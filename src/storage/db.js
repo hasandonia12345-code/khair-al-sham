@@ -111,6 +111,15 @@ export function createMemoryStore() {
       settings = sanitizeSettings({ ...settings, ...nextSettings });
       return clone(settings);
     },
+
+    async clearAllData() {
+      products.clear();
+      shifts.clear();
+      sales.clear();
+      shortages.clear();
+      customers.clear();
+      debtEntries.clear();
+    },
   };
 }
 
@@ -280,6 +289,13 @@ export async function createIndexedDbStore(dbName = 'khair-al-sham-db') {
         store.put({ key: 'app', value: merged })
       );
       return clone(merged);
+    },
+
+    async clearAllData() {
+      const storeNames = ['products', 'shifts', 'sales', 'shortages', 'customers', 'debtEntries'];
+      for (const name of storeNames) {
+        await runTx(db, name, 'readwrite', (store) => store.clear());
+      }
     },
   };
 }
