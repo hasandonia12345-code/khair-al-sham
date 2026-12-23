@@ -335,26 +335,31 @@ input:focus, select:focus {
   max-width: 720px;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   z-index: 30;
 }
 
 .nav-btn {
+  flex: 1 1 0;
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--muted);
   min-height: 52px;
+  padding: 4px 2px;
   border-radius: 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   font-weight: 700;
   font-family: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 
