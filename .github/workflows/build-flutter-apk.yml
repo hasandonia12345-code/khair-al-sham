@@ -11,6 +11,8 @@ on:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -59,6 +61,22 @@ jobs:
 
       - name: Copy APK with friendly name
         run: cp flutter_app/build/app/outputs/flutter-apk/app-release.apk khair-al-sham-android.apk
+
+      - name: Publish GitHub Release for In-App Updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}')
+          TAG="v${VERSION/+/-b}"
+          echo "Publishing release tag: $TAG (version $VERSION)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" khair-al-sham-android.apk --clobber
+          else
+            gh release create "$TAG" khair-al-sham-android.apk \
+              --title "خير الشام $VERSION" \
+              --notes "إصدار أندرويد لتطبيق خير الشام ($VERSION)." \
+              --latest
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

@@ -20,9 +20,11 @@ KEY_PROPS_PATH = ANDROID_DIR / "key.properties"
 SOURCE_ICON = ROOT.parent / "icons" / "icon-512.png"
 
 PERMISSIONS = [
+    "android.permission.INTERNET",
     "android.permission.CAMERA",
     "android.permission.RECORD_AUDIO",
     "android.permission.VIBRATE",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
 ]
 
 SPEECH_QUERY_BLOCK = """    <queries>

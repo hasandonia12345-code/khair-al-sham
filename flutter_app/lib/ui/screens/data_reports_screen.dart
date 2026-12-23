@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import '../../data/app_state.dart';
 import '../../domain/import_parser.dart';
 import '../../domain/pricing.dart';
 import '../../domain/reports_logic.dart';
+import '../../services/update_service.dart';
 import '../widgets/confirm_dialog.dart';
 
 class DataReportsScreen extends StatefulWidget {
@@ -19,10 +21,32 @@ class DataReportsScreen extends StatefulWidget {
 }
 
 class _DataReportsScreenState extends State<DataReportsScreen> {
-  int _subTab = 0; // 0 = Reports, 1 = Backup & Import
+  int _subTab = 0; // 0 = Reports, 1 = Backup & Import & Updates
   String _period = 'today';
   bool _busy = false;
   ImportResult? _lastImportResult;
+
+  String _currentVersionLabel = '1.0.0';
+  bool _checkingUpdate = false;
+  bool _downloadingUpdate = false;
+  double _downloadProgress = 0.0;
+  AppUpdateInfo? _updateInfo;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadVersion());
+  }
+
+  Future<void> _loadVersion() async {
+    final info = await AppUpdateService.instance.getCurrentPackageVersion();
+    if (!mounted) return;
+    setState(() {
+      _currentVersionLabel = info.buildNumber > 0
+          ? '${info.version} (بناء ${info.buildNumber})'
+          : info.version;
+    });
+  }
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
@@ -32,6 +56,49 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
         backgroundColor: isError ? Colors.red.shade700 : null,
       ),
     );
+  }
+
+  Future<void> _checkForAppUpdate() async {
+    setState(() {
+      _checkingUpdate = true;
+      _updateInfo = null;
+    });
+    try {
+      final info = await AppUpdateService.instance.checkForUpdate();
+      if (!mounted) return;
+      setState(() => _updateInfo = info);
+      if (info.hasUpdate) {
+        _showSnack('يتوفر تحديث جديد (${info.latestTag}) ✓');
+      } else {
+        _showSnack('لديك أحدث إصدار من التطبيق حالياً ✓');
+      }
+    } catch (e) {
+      _showSnack('تعذّر التحقق من التحديثات — تأكد من اتصال الإنترنت ($e)', isError: true);
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  Future<void> _downloadAndInstallUpdate(AppUpdateInfo info) async {
+    setState(() {
+      _downloadingUpdate = true;
+      _downloadProgress = 0.0;
+    });
+    try {
+      final err = await AppUpdateService.instance.downloadAndInstall(
+        info.downloadUrl,
+        onProgress: (p) {
+          if (mounted) setState(() => _downloadProgress = p);
+        },
+      );
+      if (err != null) {
+        _showSnack(err, isError: true);
+      }
+    } catch (e) {
+      _showSnack('فشل تحميل التحديث: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _downloadingUpdate = false);
+    }
   }
 
   Future<void> _exportJsonBackup(AppState state) async {
@@ -132,7 +199,7 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
             child: SegmentedButton<int>(
               segments: const [
                 ButtonSegment(value: 0, label: Text('التقارير والأرباح')),
-                ButtonSegment(value: 1, label: Text('النسخ والاستيراد')),
+                ButtonSegment(value: 1, label: Text('النسخ والتحديثات')),
               ],
               selected: {_subTab},
               onSelectionChanged: (sel) => setState(() => _subTab = sel.first),
@@ -312,6 +379,85 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      'تحديث التطبيق',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const Spacer(),
+                    Chip(label: Text(_currentVersionLabel)),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'عند توفر إنترنت، يمكنك جلب وتثبيت آخر تحديث مباشرة دون حذف التطبيق أو فقدان بياناتك.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: (_checkingUpdate || _downloadingUpdate) ? null : _checkForAppUpdate,
+                  icon: _checkingUpdate
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.system_update_outlined),
+                  label: Text(_checkingUpdate ? 'جاري التحقق...' : 'التحقق من التحديثات'),
+                ),
+                if (_updateInfo != null && _updateInfo!.hasUpdate) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'إصدار جديد متوفر: ${_updateInfo!.latestTag}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        if (_updateInfo!.notes.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(_updateInfo!.notes, style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                        const SizedBox(height: 10),
+                        if (_downloadingUpdate) ...[
+                          LinearProgressIndicator(value: _downloadProgress > 0 ? _downloadProgress : null),
+                          const SizedBox(height: 6),
+                          Text(
+                            'جاري التحميل... ${(_downloadProgress * 100).round()}%',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ] else
+                          FilledButton.icon(
+                            onPressed: () => _downloadAndInstallUpdate(_updateInfo!),
+                            icon: const Icon(Icons.download_for_offline_outlined),
+                            label: const Text('تحميل وتثبيت التحديث الآن'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),

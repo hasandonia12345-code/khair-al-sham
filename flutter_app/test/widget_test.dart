@@ -32,7 +32,7 @@ void main() {
       await tester.tap(find.text('البيانات'));
       await tester.pump();
       expect(find.text('التقارير والأرباح'), findsOneWidget);
-      expect(find.text('النسخ والاستيراد'), findsOneWidget);
+      expect(find.text('النسخ والتحديثات'), findsOneWidget);
     },
     timeout: const Timeout(Duration(seconds: 30)),
   );
