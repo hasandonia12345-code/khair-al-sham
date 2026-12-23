@@ -147,15 +147,73 @@ body {
 
 .shift-pill {
   background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff;
+  font-family: inherit;
+  padding: 6px 11px;
   border-radius: 999px;
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
-  max-width: 155px;
+  max-width: 165px;
   overflow: hidden;
   text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.shift-pill:active {
+  transform: scale(0.95);
+}
+
+.shift-pill-active {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.shift-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 12px;
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow-lg);
+  z-index: 45;
+  animation: modal-pop 0.14s ease-out;
+}
+
+.shift-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.95rem;
+}
+
+.shift-popover-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+  background: var(--surface-soft);
+  border-radius: 12px;
+}
+
+.shift-popover-stats span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.shift-popover-stats strong {
+  font-size: 0.92rem;
 }
 
 .theme-toggle {

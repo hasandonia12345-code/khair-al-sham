@@ -1,6 +1,6 @@
 import { openCameraScanner } from './cameraScanner.js';
 import { confirmAction } from './confirmModal.js';
-import { startArabicVoiceInput, parseSpokenProductEntry } from '../utils/voiceInput.js';
+import { startArabicVoiceInput, parseSpokenProductEntry, isLikelyBarcode } from '../utils/voiceInput.js';
 import { formatCurrency } from '../utils/format.js';
 import {
   createProductRecord,
@@ -62,7 +62,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
   let selectedCustomerId = '';
   let showQuickCustomer = false;
   let searchQuery = '';
-  let quickAddBarcode = null;
+  let quickAddDraft = null;
   let quickAddCurrency = 'usd';
   let expandedSaleId = null;
 
@@ -213,18 +213,6 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           : totals.changeSyp;
 
     target.innerHTML = `
-      <div class="card" style="background:var(--surface-soft); border-color:var(--border); padding:10px 14px;">
-        <div class="row" style="justify-content:space-between; flex-wrap:wrap;">
-          <div>
-            <strong>وردية: ${escapeHtml(activeShift.workerName)}</strong>
-            <div style="font-size:0.84rem; color:var(--muted);">
-              مبيعات الوردية: <strong>${escapeHtml(formatCurrency(shiftTotalSyp, currency))}</strong> (${shiftSales.length} فاتورة)
-            </div>
-          </div>
-          <button type="button" id="btn-close-shift" class="btn btn-danger btn-sm">إغلاق وتسليم الوردية</button>
-        </div>
-      </div>
-
       <div class="pos-layout">
         <div class="pos-col-main">
       <div class="card">
@@ -255,27 +243,27 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       </div>
 
       ${
-        quickAddBarcode !== null
+        quickAddDraft !== null
           ? `<form id="quick-add-pos-form" class="card quick-add-card">
               <h2 class="card-title">إضافة سريعة أثناء البيع</h2>
               <p style="margin:0 0 10px; font-size:0.85rem; color:var(--muted);">
-                الباركود غير مسجّل بعد — أضف الاسم والسعر لتُحفظ المادة وتُضاف للسلة فوراً.
+                المادة غير مسجّلة بعد — أكمل الاسم والسعر لتُحفظ المادة وتُضاف للسلة فوراً.
               </p>
-              <div class="field">
-                <label>الباركود</label>
-                <input id="qa-barcode" value="${escapeHtml(quickAddBarcode)}" autocomplete="off" />
-              </div>
               <div class="field">
                 <label>اسم المادة *</label>
                 <div class="row" style="gap:6px;">
-                  <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" autocomplete="off" />
+                  <input id="qa-name" required placeholder="مثال: بسكويت شوكولا" value="${escapeHtml(quickAddDraft.name)}" autocomplete="off" />
                   <button type="button" id="btn-voice-qa-name" class="btn btn-secondary btn-icon btn-voice" title="إدخال صوتي للاسم والسعر" aria-label="إدخال صوتي بالعربية" aria-pressed="false">🎤</button>
                 </div>
+              </div>
+              <div class="field">
+                <label>الباركود (اختياري)</label>
+                <input id="qa-barcode" placeholder="امسح أو اكتب الباركود إن وجد" value="${escapeHtml(quickAddDraft.barcode)}" autocomplete="off" />
               </div>
               <div class="row" style="align-items:flex-end; margin-bottom:10px;">
                 <div class="field" style="flex:1; margin-bottom:0;">
                   <label>السعر (${quickAddCurrency === 'usd' ? 'دولار $' : currency}) *</label>
-                  <input id="qa-price" inputmode="decimal" required placeholder="${quickAddCurrency === 'usd' ? 'مثال: 0.5' : 'مثال: 7500'}" />
+                  <input id="qa-price" inputmode="decimal" required placeholder="${quickAddCurrency === 'usd' ? 'مثال: 0.5' : 'مثال: 7500'}" value="${escapeHtml(quickAddDraft.price)}" />
                 </div>
                 <button type="button" id="qa-toggle-cur" class="btn btn-secondary" style="white-space:nowrap;">
                   ${quickAddCurrency === 'usd' ? 'تحويل لليرة' : 'تحويل لدولار'}
@@ -398,7 +386,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     }
 
     const scanInput = target.querySelector('#pos-barcode-input');
-    if (quickAddBarcode === null && !showQuickCustomer && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    if (quickAddDraft === null && !showQuickCustomer && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
       scanInput.focus();
     }
 
@@ -419,13 +407,13 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           onDetected: (code) => {
             const prod = findProductByBarcode(products, code);
             if (!prod) {
-              quickAddBarcode = code;
+              quickAddDraft = { barcode: code, name: '', price: '' };
               searchQuery = '';
               notify('الباركود غير مسجّل — أضف المادة بسرعة من البطاقة بالأسفل');
               render(rootContainer);
               return;
             }
-            quickAddBarcode = null;
+            quickAddDraft = null;
             cart = addItemToCart(cart, prod, exchangeRate, 1);
             searchQuery = '';
             notify('أُضيفت: ' + prod.name);
@@ -445,14 +433,24 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       const targetProduct = byBarcode || searchProducts(products, raw)[0];
 
       if (!targetProduct) {
-        quickAddBarcode = raw;
+        if (isLikelyBarcode(raw)) {
+          quickAddDraft = { barcode: raw, name: '', price: '' };
+        } else {
+          const parsed = parseSpokenProductEntry(raw);
+          if (parsed.currency) quickAddCurrency = parsed.currency;
+          quickAddDraft = {
+            barcode: '',
+            name: parsed.name || raw,
+            price: parsed.price || '',
+          };
+        }
         searchQuery = '';
         notify('المادة غير موجودة — يمكنك إضافتها بسرعة الآن');
         render(rootContainer);
         return;
       }
 
-      quickAddBarcode = null;
+      quickAddDraft = null;
       cart = addItemToCart(cart, targetProduct, exchangeRate, 1);
       searchQuery = '';
       notify(`أُضيفت: ${targetProduct.name}`);
@@ -493,11 +491,16 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         });
       }
       target.querySelector('#qa-toggle-cur').addEventListener('click', () => {
+        quickAddDraft = {
+          barcode: target.querySelector('#qa-barcode')?.value || '',
+          name: target.querySelector('#qa-name')?.value || '',
+          price: target.querySelector('#qa-price')?.value || '',
+        };
         quickAddCurrency = quickAddCurrency === 'usd' ? 'syp' : 'usd';
         render(rootContainer);
       });
       target.querySelector('#qa-cancel').addEventListener('click', () => {
-        quickAddBarcode = null;
+        quickAddDraft = null;
         render(rootContainer);
       });
       qaForm.addEventListener('submit', async (e) => {
@@ -517,7 +520,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           await store.saveProduct(newProduct);
           await refreshState();
           cart = addItemToCart(cart, newProduct, exchangeRate, 1);
-          quickAddBarcode = null;
+          quickAddDraft = null;
           searchQuery = '';
           notify(`تم حفظ وإضافة: ${newProduct.name}`);
           render(rootContainer);
@@ -531,7 +534,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       btn.addEventListener('click', () => {
         const prod = products.find((p) => p.id === btn.dataset.addProduct);
         if (!prod) return;
-        quickAddBarcode = null;
+        quickAddDraft = null;
         cart = addItemToCart(cart, prod, exchangeRate, 1);
         searchQuery = '';
         render(rootContainer);
@@ -685,25 +688,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       }
     });
 
-    target.querySelector('#btn-close-shift').addEventListener('click', async () => {
-      const closed = closeShift(activeShift, sales);
-      const confirmClose = await confirmAction({
-        title: `إغلاق وتسليم وردية "${closed.workerName}"`,
-        message: `عدد الفواتير: ${closed.invoiceCount}\nإجمالي المبيعات: ${formatCurrency(closed.totalSalesSyp, currency)}`,
-        confirmText: 'إغلاق الوردية',
-      });
-      if (!confirmClose) return;
-      await store.saveShift(closed);
-      await refreshState();
-      updateShiftBadge();
-      cart = [];
-      paidSyp = '';
-      paymentMethod = 'cash';
-      selectedCustomerId = '';
-      quickAddBarcode = null;
-      notify(`تم إغلاق وردية ${closed.workerName} (${formatCurrency(closed.totalSalesSyp, currency)})`);
-      render(rootContainer);
-    });
+
   }
 
   function renderSummaryView(target, ctx, rootContainer) {
@@ -865,5 +850,13 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
     });
   }
 
-  return { render };
+  function onShiftClosed() {
+    cart = [];
+    paidSyp = '';
+    paymentMethod = 'cash';
+    selectedCustomerId = '';
+    quickAddDraft = null;
+  }
+
+  return { render, onShiftClosed };
 }

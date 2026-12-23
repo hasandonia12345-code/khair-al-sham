@@ -175,20 +175,67 @@ export function findProductByBarcode(products, rawBarcode) {
   return products.find((item) => item.barcode === barcode);
 }
 
+function normalizeArabicBase(str) {
+  return normalizeDigits(str)
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function toArabicPhoneticTokens(str) {
+  return normalizeArabicBase(str)
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => {
+      let w = word;
+      if (w.length >= 4 && w.startsWith('ال')) {
+        w = w.slice(2);
+      }
+      if (w.length >= 3 && (w.endsWith('ي') || w.endsWith('ه'))) {
+        w = w.slice(0, -1) + 'ه';
+      }
+      return w;
+    });
+}
+
 export function searchProducts(products, query) {
   const normalizedQuery = normalizeDigits(query).toLowerCase();
   if (!normalizedQuery) {
     return [...products];
   }
 
-  return products.filter((item) => {
-    const name = item.name.toLowerCase();
-    const category = (item.category || '').toLowerCase();
-    const barcode = (item.barcode || '').toLowerCase();
-    return (
-      name.includes(normalizedQuery) ||
-      category.includes(normalizedQuery) ||
-      barcode.includes(normalizedQuery)
-    );
-  });
+  const baseQuery = normalizeArabicBase(normalizedQuery);
+  const phoneticQueryTokens = toArabicPhoneticTokens(normalizedQuery);
+
+  const scored = [];
+  for (const item of products) {
+    const rawName = (item.name || '').toLowerCase();
+    const rawCategory = (item.category || '').toLowerCase();
+    const rawBarcode = (item.barcode || '').toLowerCase();
+
+    const baseName = normalizeArabicBase(rawName);
+    const baseCategory = normalizeArabicBase(rawCategory);
+    const phoneticTokens = toArabicPhoneticTokens(`${rawName} ${rawCategory}`);
+
+    const phoneticPrefixMatch =
+      phoneticQueryTokens.length > 0 &&
+      phoneticQueryTokens.every((qt) => phoneticTokens.some((pt) => pt.startsWith(qt)));
+
+    const baseDirectMatch =
+      rawBarcode.includes(normalizedQuery) ||
+      baseName.includes(baseQuery) ||
+      baseCategory.includes(baseQuery);
+
+    if (phoneticPrefixMatch || baseDirectMatch) {
+      const score = phoneticPrefixMatch ? 2 : 1;
+      scored.push({ item, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.map((entry) => entry.item);
 }

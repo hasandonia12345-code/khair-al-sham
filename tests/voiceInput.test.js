@@ -6,6 +6,7 @@ import {
   parseArabicDigits,
   parseSpokenProductEntry,
   getVoiceErrorMessage,
+  isLikelyBarcode,
 } from '../src/utils/voiceInput.js';
 
 test('isVoiceSupported detects standard and webkit SpeechRecognition', () => {
@@ -67,4 +68,14 @@ test('getVoiceErrorMessage returns clear Arabic messages for common error codes'
   assert.match(getVoiceErrorMessage('no-speech'), /لم يُلتقط/);
   assert.match(getVoiceErrorMessage('network'), /الإنترنت/);
   assert.match(getVoiceErrorMessage('unsupported'), /لا يدعم/);
+});
+
+test('isLikelyBarcode distinguishes barcode codes from Arabic product names', () => {
+  assert.equal(isLikelyBarcode('6211004521'), true);
+  assert.equal(isLikelyBarcode('٦٢١١٠٠٤٥٢١'), true);
+  assert.equal(isLikelyBarcode('SKU-104A'), true);
+  assert.equal(isLikelyBarcode('متة'), false);
+  assert.equal(isLikelyBarcode('متي'), false);
+  assert.equal(isLikelyBarcode('حليب 1 لتر'), false);
+  assert.equal(isLikelyBarcode(''), false);
 });

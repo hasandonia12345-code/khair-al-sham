@@ -141,3 +141,16 @@ test('alphanumeric barcodes with letters, hyphens, and Arabic digits are accepte
   assert.equal(findProductByBarcode([item], 'AB-6210')?.id, item.id);
   assert.equal(findProductByBarcode([item], 'ab-٦٢١٠')?.id, item.id);
 });
+
+test('searchProducts matches spoken Arabic variations like متي / مته / المتة and أرز / ارز', () => {
+  const rate = 15000;
+  const p1 = createProductRecord({ name: 'متة خارطة 250 غ', price: 2 }, [], rate);
+  const p2 = createProductRecord({ name: 'أرز بسمتي 1 كغ', price: 1.5 }, [p1], rate);
+  const list = [p1, p2];
+
+  assert.equal(searchProducts(list, 'متي')[0].name, 'متة خارطة 250 غ');
+  assert.equal(searchProducts(list, 'المتة').length, 1);
+  assert.equal(searchProducts(list, 'مته').length, 1);
+  assert.equal(searchProducts(list, 'ارز').length, 1);
+  assert.equal(searchProducts(list, 'الأرز').length, 1);
+});

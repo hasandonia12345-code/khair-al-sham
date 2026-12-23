@@ -29,6 +29,13 @@ export function parseArabicDigits(text) {
   return String(text ?? '').replace(/[٠-٩٫٬]/g, (ch) => ARABIC_INDIC_DIGITS[ch] ?? ch);
 }
 
+export function isLikelyBarcode(raw) {
+  const normalized = parseArabicDigits(raw).trim();
+  if (!normalized || /\s/.test(normalized)) return false;
+  if (/[\u0600-\u06FF]/.test(normalized)) return false;
+  return /^[A-Za-z0-9\-_./]+$/.test(normalized);
+}
+
 export function cleanVoiceText(raw) {
   return parseArabicDigits(raw)
     .trim()
