@@ -2,6 +2,8 @@ import { openCameraScanner } from './cameraScanner.js';
 import { confirmAction } from './confirmModal.js';
 import { startArabicVoiceInput, parseSpokenProductEntry, isLikelyBarcode } from '../utils/voiceInput.js';
 import { formatCurrency } from '../utils/format.js';
+import { getTopSellingProducts, applyQuickCashChip } from '../utils/uiHelpers.js';
+import { playPosFeedback, isPosSoundMuted, togglePosSoundMuted } from '../utils/posFeedback.js';
 import {
   createProductRecord,
   findProductByBarcode,
@@ -179,6 +181,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
     const totals = calculateCartTotals(cart, paidSyp, paymentMethod);
     const searchMatches = searchQuery ? searchProducts(products, searchQuery).slice(0, 6) : [];
+    const topProducts = !searchQuery ? getTopSellingProducts(products, sales, 8) : [];
     const shiftSales = sales.filter((s) => s.shiftId === activeShift.id && s.status !== 'voided');
     const shiftTotalSyp = shiftSales.reduce((sum, s) => sum + (s.totalSyp || 0), 0);
     const sortedCustomers = [...customers].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
@@ -238,7 +241,23 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
                   )
                   .join('')}
               </div>`
-            : ''
+            : topProducts.length
+              ? `<div class="quick-chips-wrap">
+                  <div class="quick-chips-label">⚡ الأكثر مبيعاً (لمسة واحدة):</div>
+                  <div class="quick-chips-scroll">
+                    ${topProducts
+                      .map(
+                        (p) => `
+                      <button type="button" class="quick-chip" data-add-product="${escapeHtml(p.id)}">
+                        <span class="quick-chip-name">${escapeHtml(p.name)}</span>
+                        <span class="quick-chip-price">${escapeHtml(formatCurrency(getProductSypPrice(p, exchangeRate), currency))}</span>
+                      </button>
+                    `
+                      )
+                      .join('')}
+                  </div>
+                </div>`
+              : ''
         }
       </div>
 
@@ -282,32 +301,35 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       <div class="card">
         <div class="row" style="justify-content:space-between; margin-bottom:8px;">
           <h2 class="card-title" style="margin:0;">سلة الفاتورة (${cart.length})</h2>
-          ${cart.length ? `<button type="button" id="btn-clear-cart" class="btn btn-danger btn-sm">تفريغ</button>` : ''}
+          <div class="row" style="gap:6px;">
+            <button type="button" id="btn-pos-sound-toggle" class="btn btn-secondary btn-sm" title="${isPosSoundMuted() ? 'تشغيل صوت البيب' : 'كتم صوت البيب'}" aria-label="تبديل الصوت" style="min-width:38px; padding:5px 8px;">${isPosSoundMuted() ? '🔇' : '🔊'}</button>
+            ${cart.length ? `<button type="button" id="btn-clear-cart" class="btn btn-danger btn-sm">تفريغ</button>` : ''}
+          </div>
         </div>
         ${
           cart.length === 0
-            ? `<p style="color:var(--muted); text-align:center; margin:16px 0;">السلة فارغة — امسح باركود مادة أو ابحث بالاسم للبدء.</p>`
-            : cart
+            ? `<p style="color:var(--muted); text-align:center; margin:12px 0; font-size:0.9rem;">السلة فارغة — امسح باركود أو اختر من الأصناف السريعة.</p>`
+            : `<div class="cart-list">${cart
                 .map(
                   (item) => `
-              <div class="product-item" style="padding:10px; margin-bottom:8px;">
-                <div style="flex:1;">
-                  <div class="product-name">${escapeHtml(item.name)}</div>
-                  <div class="product-meta">
-                    <span>سعر الوحدة: ${escapeHtml(formatCurrency(item.unitPriceSyp, currency))}</span>
+              <div class="cart-row">
+                <div class="cart-row-info">
+                  <div class="cart-row-name">${escapeHtml(item.name)}</div>
+                  <div class="cart-row-meta">
+                    <span>${escapeHtml(formatCurrency(item.unitPriceSyp, currency))}</span>
                     <span>•</span>
                     <strong>${escapeHtml(formatCurrency(item.lineTotalSyp, currency))}</strong>
                   </div>
                 </div>
-                <div class="row" style="gap:6px;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-qty-dec="${escapeHtml(item.productId)}">-</button>
-                  <input type="text" inputmode="decimal" style="width:64px; min-height:38px; text-align:center; padding:4px;" data-qty-input="${escapeHtml(item.productId)}" value="${escapeHtml(item.qty)}" />
-                  <button type="button" class="btn btn-secondary btn-sm" data-qty-inc="${escapeHtml(item.productId)}">+</button>
+                <div class="cart-stepper">
+                  <button type="button" class="btn btn-secondary cart-step-btn" data-qty-dec="${escapeHtml(item.productId)}" aria-label="إنقاص">-</button>
+                  <input type="text" inputmode="decimal" class="cart-qty-input" data-qty-input="${escapeHtml(item.productId)}" value="${escapeHtml(item.qty)}" />
+                  <button type="button" class="btn btn-secondary cart-step-btn" data-qty-inc="${escapeHtml(item.productId)}" aria-label="زيادة">+</button>
                 </div>
               </div>
             `
                 )
-                .join('')
+                .join('')}</div>`
         }
 
         <div style="border-top:1.5px solid var(--border); margin-top:12px; padding-top:12px;">
@@ -349,18 +371,30 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
               : ''
           }
 
-          <div class="grid-2" style="align-items:end; margin-bottom:10px;">
+          <div class="grid-2" style="align-items:end; margin-bottom:8px;">
             <div class="field" style="margin-bottom:0;">
               <label for="pos-paid-input">${paymentMethod === 'credit' ? 'دفعة نقدية الآن (اختياري)' : 'المبلغ المدفوع (اختياري)'}</label>
               <input id="pos-paid-input" inputmode="decimal" placeholder="${paymentMethod === 'credit' ? '0 لكامل المبلغ دين' : escapeHtml(totals.totalSyp)}" value="${escapeHtml(paidSyp)}" />
             </div>
             <div class="field" style="margin-bottom:0;">
               <label id="pos-change-label">${boxLabel}</label>
-              <div id="pos-change-value" style="min-height:46px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:${boxBg}; font-weight:800; color:${boxColor};">
+              <div id="pos-change-value" style="min-height:44px; display:flex; align-items:center; padding:0 12px; border-radius:10px; background:${boxBg}; font-weight:800; color:${boxColor}; font-variant-numeric:tabular-nums;">
                 ${escapeHtml(formatCurrency(boxAmount, currency))}
               </div>
             </div>
           </div>
+          ${
+            cart.length > 0
+              ? `<div class="cash-chips" aria-label="فئات نقدية سريعة">
+                  <button type="button" class="cash-chip cash-chip-accent" data-cash-chip="exact">كامل</button>
+                  <button type="button" class="cash-chip" data-cash-chip="5000">+5,000</button>
+                  <button type="button" class="cash-chip" data-cash-chip="10000">+10,000</button>
+                  <button type="button" class="cash-chip" data-cash-chip="25000">+25,000</button>
+                  <button type="button" class="cash-chip" data-cash-chip="50000">+50,000</button>
+                  <button type="button" class="cash-chip cash-chip-clear" data-cash-chip="clear">مسح</button>
+                </div>`
+              : ''
+          }
           <button type="button" id="btn-complete-sale" class="btn btn-primary btn-full" ${cart.length === 0 ? 'disabled style="opacity:0.55;"' : ''}>
             ${paymentMethod === 'credit' ? 'إتمام البيع (على الحساب)' : 'إتمام البيع (نقداً)'}
           </button>
@@ -415,6 +449,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
             }
             quickAddDraft = null;
             cart = addItemToCart(cart, prod, exchangeRate, 1);
+            playPosFeedback('add');
             searchQuery = '';
             notify('أُضيفت: ' + prod.name);
             render(rootContainer);
@@ -452,6 +487,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
 
       quickAddDraft = null;
       cart = addItemToCart(cart, targetProduct, exchangeRate, 1);
+      playPosFeedback('add');
       searchQuery = '';
       notify(`أُضيفت: ${targetProduct.name}`);
       render(rootContainer);
@@ -520,6 +556,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
           await store.saveProduct(newProduct);
           await refreshState();
           cart = addItemToCart(cart, newProduct, exchangeRate, 1);
+          playPosFeedback('add');
           quickAddDraft = null;
           searchQuery = '';
           notify(`تم حفظ وإضافة: ${newProduct.name}`);
@@ -536,6 +573,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         if (!prod) return;
         quickAddDraft = null;
         cart = addItemToCart(cart, prod, exchangeRate, 1);
+        playPosFeedback('add');
         searchQuery = '';
         render(rootContainer);
       });
@@ -569,6 +607,16 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         render(rootContainer);
       });
     });
+
+    const soundToggleBtn = target.querySelector('#btn-pos-sound-toggle');
+    if (soundToggleBtn) {
+      soundToggleBtn.addEventListener('click', () => {
+        const muted = togglePosSoundMuted();
+        soundToggleBtn.textContent = muted ? '🔇' : '🔊';
+        soundToggleBtn.title = muted ? 'تشغيل صوت البيب' : 'كتم صوت البيب';
+        if (!muted) playPosFeedback('add');
+      });
+    }
 
     const clearBtn = target.querySelector('#btn-clear-cart');
     if (clearBtn) {
@@ -637,6 +685,16 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
       });
     }
 
+    target.querySelectorAll('[data-cash-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const currentTotals = calculateCartTotals(cart, paidSyp, paymentMethod);
+        paidSyp = applyQuickCashChip(paidSyp, chip.dataset.cashChip, currentTotals.totalSyp);
+        if (paidInput) paidInput.value = paidSyp;
+        const nextTotals = calculateCartTotals(cart, paidSyp, paymentMethod);
+        updateChangeDisplay(target, nextTotals, currency);
+      });
+    });
+
     target.querySelector('#btn-complete-sale').addEventListener('click', async () => {
       try {
         const custObj =
@@ -677,6 +735,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         showQuickCustomer = false;
         searchQuery = '';
         quickAddDraft = null;
+        playPosFeedback('sale');
         notify(
           sale.paymentMethod === 'credit'
             ? `تم تسجيل الفاتورة على حساب ${sale.customerName} (${formatCurrency(sale.debtAmountSyp, currency)} دين)`
@@ -684,6 +743,7 @@ export function createSalesView({ store, getState, refreshState, notify, updateS
         );
         render(rootContainer);
       } catch (err) {
+        playPosFeedback('error');
         notify(err.message, true);
       }
     });
