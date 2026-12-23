@@ -405,7 +405,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             : null,
                         onPressed: _voiceForSearch,
                         icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
-                        label: Text(_isListening ? 'تحدث الآن...' : 'صوت'),
+                        label: Text(_isListening ? 'إيقاف' : 'صوت'),
                       ),
                     ),
                     const SizedBox(width: 8),

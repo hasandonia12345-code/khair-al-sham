@@ -31,6 +31,9 @@ SPEECH_QUERY_BLOCK = """    <queries>
         <intent>
             <action android:name="android.intent.action.RECOGNIZE_SPEECH" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>"""
 
 PROGUARD_RULES = """# Keep ML Kit, CameraX, and mobile_scanner classes in release APK builds
@@ -70,7 +73,7 @@ def configure_manifest() -> None:
         if "<queries>" in xml:
             xml = xml.replace(
                 "<queries>",
-                '<queries>\n        <intent>\n            <action android:name="android.intent.action.RECOGNIZE_SPEECH" />\n        </intent>',
+                '<queries>\n        <intent>\n            <action android:name="android.intent.action.RECOGNIZE_SPEECH" />\n        </intent>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>',
                 1,
             )
         else:

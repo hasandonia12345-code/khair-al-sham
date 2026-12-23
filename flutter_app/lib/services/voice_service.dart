@@ -4,6 +4,8 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import '../domain/arabic_search.dart';
 
+const String _arabicLocaleId = 'ar-SA';
+
 String mapVoiceErrorToArabic(String rawError) {
   final err = rawError.toLowerCase();
   if (err.contains('permission') || err.contains('audio')) {
@@ -32,7 +34,7 @@ class ArabicVoiceService {
   final SpeechToText _speech = SpeechToText();
   bool _initialized = false;
   bool _warmingUp = false;
-  String? _localeId;
+  bool _stoppingManually = false;
 
   void Function(String message)? _activeOnError;
   void Function(bool listening)? _activeOnListeningChanged;
@@ -42,6 +44,7 @@ class ArabicVoiceService {
   void _handleStatus(String status) {
     final s = status.toLowerCase();
     if (s == 'listening') {
+      _stoppingManually = false;
       _activeOnListeningChanged?.call(true);
     } else if (s == 'done' || s == 'notlistening') {
       _activeOnListeningChanged?.call(false);
@@ -50,6 +53,12 @@ class ArabicVoiceService {
 
   void _handleError(String errorMsg) {
     _activeOnListeningChanged?.call(false);
+    final lower = errorMsg.toLowerCase();
+    // Ignore normal client cancel signal when stopping manually or restarting
+    if (_stoppingManually || lower.contains('error_client')) {
+      _stoppingManually = false;
+      return;
+    }
     _activeOnError?.call(mapVoiceErrorToArabic(errorMsg));
   }
 
@@ -61,7 +70,6 @@ class ArabicVoiceService {
     );
     if (!ok) return false;
     _initialized = true;
-    await _resolveArabicLocale();
     return true;
   }
 
@@ -78,31 +86,6 @@ class ArabicVoiceService {
     }
   }
 
-  Future<void> _resolveArabicLocale() async {
-    try {
-      final sys = await _speech.systemLocale();
-      if (sys != null && sys.localeId.toLowerCase().startsWith('ar')) {
-        _localeId = sys.localeId;
-        return;
-      }
-      final locales = await _speech.locales();
-      String? fallbackAr;
-      for (final loc in locales) {
-        final id = loc.localeId.toLowerCase();
-        if (id == 'ar_sa' || id == 'ar-sa' || id == 'ar_sy' || id == 'ar-sy') {
-          _localeId = loc.localeId;
-          return;
-        }
-        if (id.startsWith('ar') && fallbackAr == null) {
-          fallbackAr = loc.localeId;
-        }
-      }
-      _localeId = fallbackAr; // null lets Android use default recognition locale
-    } catch (_) {
-      _localeId = null;
-    }
-  }
-
   Future<void> toggleListen({
     required void Function(String cleanedText) onFinalResult,
     void Function(String partialText)? onPartialResult,
@@ -113,6 +96,7 @@ class ArabicVoiceService {
     _activeOnListeningChanged = onListeningChanged;
 
     if (_speech.isListening) {
+      _stoppingManually = true;
       await _speech.stop();
       onListeningChanged(false);
       return;
@@ -125,10 +109,11 @@ class ArabicVoiceService {
       return;
     }
 
+    _stoppingManually = false;
     onListeningChanged(true);
     try {
       await _speech.listen(
-        localeId: _localeId,
+        localeId: _arabicLocaleId,
         listenFor: const Duration(seconds: 15),
         pauseFor: const Duration(seconds: 3),
         listenOptions: SpeechListenOptions(
@@ -154,6 +139,7 @@ class ArabicVoiceService {
   }
 
   Future<void> stop() async {
+    _stoppingManually = true;
     _activeOnListeningChanged?.call(false);
     if (_speech.isListening) {
       await _speech.stop();

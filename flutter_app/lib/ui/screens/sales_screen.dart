@@ -424,7 +424,7 @@ class _SalesScreenState extends State<SalesScreen> {
                             : null,
                         onPressed: () => _listenArabicVoice(state),
                         icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
-                        label: Text(_isListening ? 'تحدث الآن...' : 'صوت'),
+                        label: Text(_isListening ? 'إيقاف' : 'صوت'),
                       ),
                     ),
                     const SizedBox(width: 6),
