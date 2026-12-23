@@ -5,7 +5,7 @@ import 'package:khair_al_sham/main.dart';
 
 void main() {
   testWidgets(
-    'KhairAlShamApp renders Arabic shell and 5 navigation tabs',
+    'KhairAlShamApp renders Sales and Products screens cleanly in Arabic RTL',
     (tester) async {
       final store = InMemoryAppStore();
       final state = AppState(db: store);
@@ -15,11 +15,15 @@ void main() {
       await tester.pump();
 
       expect(find.text('خير الشام'), findsOneWidget);
+      expect(find.text('شاشة البيع'), findsOneWidget);
       expect(find.text('البيع'), findsOneWidget);
       expect(find.text('المواد'), findsOneWidget);
-      expect(find.text('النواقص'), findsOneWidget);
-      expect(find.text('الديون'), findsOneWidget);
-      expect(find.text('البيانات'), findsOneWidget);
+
+      await tester.tap(find.text('المواد'));
+      await tester.pump();
+
+      expect(find.text('الكل'), findsOneWidget);
+      expect(find.text('إضافة'), findsOneWidget);
     },
     timeout: const Timeout(Duration(seconds: 30)),
   );

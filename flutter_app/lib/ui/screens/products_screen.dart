@@ -1,0 +1,544 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../data/app_state.dart';
+import '../../domain/arabic_search.dart';
+import '../../domain/pricing.dart';
+import '../../domain/sales_logic.dart';
+import '../../models/models.dart';
+import '../../services/voice_service.dart';
+import '../widgets/barcode_scanner_sheet.dart';
+import '../widgets/confirm_dialog.dart';
+
+class ProductsScreen extends StatefulWidget {
+  const ProductsScreen({super.key});
+
+  @override
+  State<ProductsScreen> createState() => _ProductsScreenState();
+}
+
+class _ProductsScreenState extends State<ProductsScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final ArabicVoiceService _voice = ArabicVoiceService();
+  String _searchQuery = '';
+  String _selectedCategory = 'الكل';
+  bool _isListening = false;
+
+  @override
+  void dispose() {
+    _voice.stop();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? Colors.red.shade700 : null,
+      ),
+    );
+  }
+
+  Future<void> _scanForSearch() async {
+    final code = await openBarcodeScanner(context);
+    if (code == null || !mounted) return;
+    _searchController.text = code;
+    setState(() => _searchQuery = code);
+  }
+
+  Future<void> _voiceForSearch() async {
+    await _voice.toggleListen(
+      onResult: (text) {
+        if (!mounted) return;
+        _searchController.text = text;
+        setState(() => _searchQuery = text);
+      },
+      onError: (msg) => _showSnack(msg, isError: true),
+      onListeningChanged: (listening) {
+        if (mounted) setState(() => _isListening = listening);
+      },
+    );
+  }
+
+  Future<void> _openProductForm(BuildContext context, AppState state, {Product? editing}) async {
+    final nameCtrl = TextEditingController(text: editing?.name ?? '');
+    final barcodeCtrl = TextEditingController(text: editing?.barcode ?? '');
+    final priceCtrl = TextEditingController(
+      text: editing != null ? editing.priceUsd.toString() : '',
+    );
+    final costCtrl = TextEditingController(
+      text: editing?.costPrice != null ? editing!.costPrice.toString() : '',
+    );
+    final qtyCtrl = TextEditingController(
+      text: editing != null ? editing.quantity.toString() : '0',
+    );
+    final minStockCtrl = TextEditingController(
+      text: editing != null ? editing.minStock.toString() : '0',
+    );
+    final categoryCtrl = TextEditingController(text: editing?.category ?? 'عام');
+    final expiryCtrl = TextEditingController(text: editing?.expiryDate ?? '');
+
+    var currency = 'usd';
+    var unit = editing?.unit ?? 'piece';
+    var listeningForm = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final parsedPrice = parseNumber(priceCtrl.text);
+            final rate = state.settings.exchangeRate;
+            final previewSyp = parsedPrice == null
+                ? null
+                : (currency == 'usd' ? (parsedPrice * rate).round() : parsedPrice.round());
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          editing == null ? 'إضافة مادة جديدة' : 'تعديل المادة',
+                          style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'إدخال صوتي (مثال: زيت سعر 1.5 دولار)',
+                          color: listeningForm ? Colors.red : null,
+                          onPressed: () async {
+                            await _voice.toggleListen(
+                              onResult: (spoken) {
+                                final parsed = parseSpokenProductEntry(spoken);
+                                setSheetState(() {
+                                  if (parsed.name.isNotEmpty) nameCtrl.text = parsed.name;
+                                  if (parsed.price != null) priceCtrl.text = parsed.price!;
+                                  if (parsed.currency != null) currency = parsed.currency!;
+                                  if (parsed.unit != null) unit = parsed.unit!;
+                                });
+                              },
+                              onError: (msg) => _showSnack(msg, isError: true),
+                              onListeningChanged: (val) => setSheetState(() => listeningForm = val),
+                            );
+                          },
+                          icon: Icon(listeningForm ? Icons.mic : Icons.mic_none),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم المادة *',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: barcodeCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'الباركود (اختياري)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final code = await openBarcodeScanner(ctx);
+                            if (code != null) {
+                              setSheetState(() => barcodeCtrl.text = code);
+                            }
+                          },
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('مسح'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            onChanged: (_) => setSheetState(() {}),
+                            decoration: InputDecoration(
+                              labelText: currency == 'usd' ? 'سعر البيع (دولار $) *' : 'سعر البيع (ل.س) *',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'usd', label: Text('دولار')),
+                            ButtonSegment(value: 'syp', label: Text('ليرة')),
+                          ],
+                          selected: {currency},
+                          onSelectionChanged: (sel) => setSheetState(() => currency = sel.first),
+                        ),
+                      ],
+                    ),
+                    if (previewSyp != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'السعر بالليرة: ${formatSyp(previewSyp, currency: state.settings.currency)}',
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: qtyCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(
+                              labelText: 'الكمية الحالية',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: minStockCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: const InputDecoration(
+                              labelText: 'حد النقص',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: costCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'سعر الشراء ل.س (اختياري)',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'piece', label: Text('قطعة')),
+                            ButtonSegment(value: 'kg', label: Text('كغ')),
+                          ],
+                          selected: {unit},
+                          onSelectionChanged: (sel) => setSheetState(() => unit = sel.first),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: categoryCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'التصنيف',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: expiryCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'تاريخ الانتهاء (اختياري)',
+                              hintText: '2027-06-30',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final rawPrice = parseNumber(priceCtrl.text);
+                        if (rawPrice == null) {
+                          _showSnack('أدخل سعر بيع صالحاً', isError: true);
+                          return;
+                        }
+                        final qty = parseNumber(qtyCtrl.text) ?? 0.0;
+                        final minStock = parseNumber(minStockCtrl.text) ?? 0.0;
+                        final parsedCost = costCtrl.text.trim().isEmpty
+                            ? null
+                            : parseNumber(costCtrl.text)?.round();
+                        try {
+                          await state.saveProductFromInput(
+                            id: editing?.id,
+                            name: nameCtrl.text,
+                            barcode: barcodeCtrl.text,
+                            rawPrice: rawPrice,
+                            priceInputCurrency: currency,
+                            quantity: qty,
+                            minStock: minStock,
+                            unit: unit,
+                            category: categoryCtrl.text,
+                            costPrice: parsedCost,
+                            expiryDate: expiryCtrl.text,
+                          );
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          _showSnack(editing == null ? 'تمت إضافة المادة بنجاح' : 'تم تحديث المادة');
+                        } on ArgumentError catch (e) {
+                          _showSnack(e.message.toString(), isError: true);
+                        }
+                      },
+                      icon: const Icon(Icons.save),
+                      label: Text(editing == null ? 'حفظ المادة' : 'حفظ التعديلات'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final categories = ['الكل', ...state.productCategories];
+    if (!categories.contains(_selectedCategory)) {
+      _selectedCategory = 'الكل';
+    }
+
+    final searched = searchProducts(state.products, _searchQuery);
+    final filtered = _selectedCategory == 'الكل'
+        ? searched
+        : searched.where((p) => p.category == _selectedCategory).toList();
+    final lowCount = getAutoLowStockProducts(state.products).length;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث بالاسم أو الباركود أو التصنيف...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                            icon: const Icon(Icons.clear),
+                          ),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _scanForSearch,
+                        icon: const Icon(Icons.qr_code_scanner, size: 18),
+                        label: const Text('كاميرا'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: _isListening
+                            ? OutlinedButton.styleFrom(foregroundColor: Colors.red)
+                            : null,
+                        onPressed: _voiceForSearch,
+                        icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
+                        label: Text(_isListening ? 'جاري الاستماع...' : 'صوت'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _openProductForm(context, state),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('إضافة'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              scrollDirection: Axis.horizontal,
+              itemCount: categories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (ctx, i) {
+                final cat = categories[i];
+                final selected = cat == _selectedCategory;
+                return ChoiceChip(
+                  label: Text(cat),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _selectedCategory = cat),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                Text(
+                  'المواد: ${filtered.length} من ${state.products.length}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const Spacer(),
+                if (lowCount > 0)
+                  Text(
+                    'نواقص المخزون: $lowCount',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange.shade700,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.inventory_2_outlined, size: 48),
+                          const SizedBox(height: 10),
+                          Text(
+                            state.products.isEmpty
+                                ? 'لا توجد مواد بعد — اضغط «إضافة» لإدخال أول مادة'
+                                : 'لا توجد مواد مطابقة للبحث',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                    itemCount: filtered.length,
+                    itemBuilder: (ctx, idx) {
+                      final product = filtered[idx];
+                      final sypPrice = getProductSypPrice(product, state.settings.exchangeRate);
+                      final isLow = product.minStock > 0 && product.quantity <= product.minStock;
+                      final unitLabel = product.unit == 'kg' ? 'كغ' : 'قطعة';
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          title: Text(
+                            product.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                Text(
+                                  formatSyp(sypPrice, currency: state.settings.currency),
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'الكمية: ${product.quantity} $unitLabel',
+                                  style: TextStyle(
+                                    color: isLow ? Colors.red.shade600 : null,
+                                    fontWeight: isLow ? FontWeight.bold : null,
+                                  ),
+                                ),
+                                if (product.barcode.isNotEmpty)
+                                  Text('باركود: ${product.barcode}'),
+                                Text('• ${product.category}'),
+                              ],
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'تعديل',
+                                onPressed: () => _openProductForm(context, state, editing: product),
+                                icon: const Icon(Icons.edit_outlined, size: 20),
+                              ),
+                              IconButton(
+                                tooltip: 'حذف',
+                                onPressed: () async {
+                                  final confirmed = await showArabicConfirmDialog(
+                                    context,
+                                    title: 'حذف المادة',
+                                    message: 'هل أنت متأكد من حذف «${product.name}»؟',
+                                    confirmLabel: 'حذف',
+                                    isDestructive: true,
+                                  );
+                                  if (confirmed) {
+                                    await state.deleteProduct(product.id);
+                                    _showSnack('تم حذف المادة');
+                                  }
+                                },
+                                icon: Icon(Icons.delete_outline, size: 20, color: Colors.red.shade600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

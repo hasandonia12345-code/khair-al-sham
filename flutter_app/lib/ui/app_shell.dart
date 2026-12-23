@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../domain/pricing.dart';
+import 'screens/products_screen.dart';
+import 'screens/sales_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -17,13 +19,14 @@ class _AppShellState extends State<AppShell> {
 
   Future<void> _showShiftDialog(BuildContext context, AppState state) async {
     final active = state.activeShift;
+    final summary = state.getActiveShiftSummary();
     final controller = TextEditingController();
 
     await showDialog<void>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: Text(active == null ? 'فتح وردية جديدة' : 'الوردية الحالية'),
+          title: Text(active == null ? 'فتح وردية جديدة' : 'ملخص الوردية الحالية'),
           content: active == null
               ? TextField(
                   controller: controller,
@@ -43,13 +46,16 @@ class _AppShellState extends State<AppShell> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
-                    const Text('حالة الوردية: مفتوحة'),
+                    Text('عدد الفواتير: ${summary.invoiceCount}'),
+                    Text('إجمالي المبيعات: ${formatSyp(summary.totalSyp)}'),
+                    Text('نقدي: ${formatSyp(summary.cashSyp)}'),
+                    Text('آجل (دين): ${formatSyp(summary.creditSyp)}'),
                   ],
                 ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء'),
+              child: const Text('إغلاق النافذة'),
             ),
             if (active == null)
               FilledButton(
@@ -68,7 +74,7 @@ class _AppShellState extends State<AppShell> {
                   await state.closeActiveShift();
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
-                child: const Text('إغلاق الوردية'),
+                child: const Text('إنهاء الوردية'),
               ),
           ],
         );
@@ -111,6 +117,49 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _buildPlaceholderTab(
+    BuildContext context,
+    AppState state, {
+    required IconData icon,
+    required String title,
+    required String desc,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(desc, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    Chip(label: Text('المواد: ${state.products.length}')),
+                    Chip(label: Text('الفواتير: ${state.sales.length}')),
+                    Chip(label: Text('الزبائن: ${state.customers.length}')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -118,15 +167,41 @@ class _AppShellState extends State<AppShell> {
     final badgeCount = state.shortagesBadgeCount;
     final isDark = state.themeMode == ThemeMode.dark;
 
-    const tabs = [
-      (title: 'البيع السريع', icon: Icons.point_of_sale, desc: 'المرحلة 2: شاشة الكاشير والباركود والصوت العربي'),
-      (title: 'المواد والأسعار', icon: Icons.inventory_2_outlined, desc: 'المرحلة 2: إدارة المواد والتصنيفات وتسعير الدولار'),
-      (title: 'النواقص والجرد', icon: Icons.warning_amber_outlined, desc: 'المرحلة 3: تنبيهات النواقص التلقائية والجرد السريع'),
-      (title: 'دفتر الديون', icon: Icons.menu_book_outlined, desc: 'المرحلة 3: حسابات الزبائن والدفعات'),
-      (title: 'البيانات والتقارير', icon: Icons.bar_chart_outlined, desc: 'المرحلة 3: تقارير الأرباح، Excel، والنسخ الاحتياطي JSON'),
-    ];
-
-    final currentTab = tabs[_selectedIndex];
+    Widget bodyContent;
+    switch (_selectedIndex) {
+      case 0:
+        bodyContent = const SalesScreen();
+        break;
+      case 1:
+        bodyContent = const ProductsScreen();
+        break;
+      case 2:
+        bodyContent = _buildPlaceholderTab(
+          context,
+          state,
+          icon: Icons.warning_amber_outlined,
+          title: 'النواقص والجرد',
+          desc: 'المرحلة 3: تنبيهات النواقص التلقائية والجرد السريع',
+        );
+        break;
+      case 3:
+        bodyContent = _buildPlaceholderTab(
+          context,
+          state,
+          icon: Icons.menu_book_outlined,
+          title: 'دفتر الديون',
+          desc: 'المرحلة 3: حسابات الزبائن والدفعات',
+        );
+        break;
+      default:
+        bodyContent = _buildPlaceholderTab(
+          context,
+          state,
+          icon: Icons.bar_chart_outlined,
+          title: 'البيانات والتقارير',
+          desc: 'المرحلة 3: تقارير الأرباح، Excel، والنسخ الاحتياطي JSON',
+        );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -188,45 +263,7 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
           ),
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(currentTab.icon, size: 48, color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(height: 12),
-                        Text(
-                          currentTab.title,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          currentTab.desc,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            Chip(label: Text('المواد: ${state.products.length}')),
-                            Chip(label: Text('الفواتير: ${state.sales.length}')),
-                            Chip(label: Text('الزبائن: ${state.customers.length}')),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: bodyContent),
         ],
       ),
       bottomNavigationBar: NavigationBar(

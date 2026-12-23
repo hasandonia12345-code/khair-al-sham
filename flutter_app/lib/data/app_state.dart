@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../domain/arabic_search.dart';
+import '../domain/pricing.dart';
 import '../domain/sales_logic.dart';
 import '../models/models.dart';
 import 'app_database.dart';
 
 const _uuid = Uuid();
 const _themePrefKey = 'khair_al_sham_theme';
+const _mutePrefKey = 'khair_al_sham_pos_muted';
 
 class AppState extends ChangeNotifier {
   AppState({required this.db});
@@ -23,6 +26,7 @@ class AppState extends ChangeNotifier {
   List<DebtEntry> debtEntries = const [];
 
   ThemeMode themeMode = ThemeMode.light;
+  bool isPosMuted = false;
   bool isReady = false;
 
   Shift? get activeShift {
@@ -38,10 +42,76 @@ class AppState extends ChangeNotifier {
     return autoLow + manualPending;
   }
 
+  List<String> get productCategories {
+    final set = <String>{};
+    for (final p in products) {
+      final cat = p.category.trim();
+      if (cat.isNotEmpty) set.add(cat);
+    }
+    final list = set.toList()..sort();
+    return list;
+  }
+
+  List<Product> getTopSellingProducts({int limit = 8}) {
+    if (products.isEmpty) return const [];
+    final qtyMap = <String, double>{};
+    for (final s in sales) {
+      if (s.isVoided) continue;
+      for (final item in s.items) {
+        qtyMap[item.productId] = (qtyMap[item.productId] ?? 0) + item.qty;
+      }
+    }
+    if (qtyMap.isEmpty) {
+      return products.take(limit).toList();
+    }
+    final activeMap = {for (final p in products) p.id: p};
+    final rankedIds = qtyMap.entries
+        .where((e) => activeMap.containsKey(e.key))
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final result = <Product>[];
+    for (final entry in rankedIds.take(limit)) {
+      final prod = activeMap[entry.key];
+      if (prod != null) result.add(prod);
+    }
+    if (result.length < limit) {
+      final seen = result.map((e) => e.id).toSet();
+      for (final p in products) {
+        if (!seen.contains(p.id)) {
+          result.add(p);
+          if (result.length >= limit) break;
+        }
+      }
+    }
+    return result;
+  }
+
+  ({int totalSyp, int cashSyp, int creditSyp, int invoiceCount}) getActiveShiftSummary() {
+    final active = activeShift;
+    if (active == null) {
+      return (totalSyp: 0, cashSyp: 0, creditSyp: 0, invoiceCount: 0);
+    }
+    var total = 0;
+    var cash = 0;
+    var credit = 0;
+    var count = 0;
+    for (final s in sales) {
+      if (s.isVoided || s.shiftId != active.id) continue;
+      final debt = s.paymentMethod == 'credit' ? s.debtAmountSyp : 0;
+      total += s.totalSyp;
+      credit += debt;
+      cash += (s.totalSyp - debt) > 0 ? (s.totalSyp - debt) : 0;
+      count += 1;
+    }
+    return (totalSyp: total, cashSyp: cash, creditSyp: credit, invoiceCount: count);
+  }
+
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();
     final savedTheme = prefs.getString(_themePrefKey);
     themeMode = savedTheme == 'dark' ? ThemeMode.dark : ThemeMode.light;
+    isPosMuted = prefs.getBool(_mutePrefKey) ?? false;
     await reloadAll();
     isReady = true;
     notifyListeners();
@@ -61,8 +131,23 @@ class AppState extends ChangeNotifier {
   Future<void> toggleTheme() async {
     themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_themePrefKey, themeMode == ThemeMode.dark ? 'dark' : 'light');
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_themePrefKey, themeMode == ThemeMode.dark ? 'dark' : 'light');
+    } catch (_) {
+      // Ignore in headless unit tests
+    }
+  }
+
+  Future<void> togglePosMute() async {
+    isPosMuted = !isPosMuted;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_mutePrefKey, isPosMuted);
+    } catch (_) {
+      // Ignore in headless unit tests
+    }
   }
 
   Future<void> updateExchangeRate(double nextRate) async {
@@ -108,5 +193,190 @@ class AppState extends ChangeNotifier {
     await db.saveShift(closed);
     shifts = await db.listShifts();
     notifyListeners();
+  }
+
+  Future<Product> saveProductFromInput({
+    String? id,
+    required String name,
+    String barcode = '',
+    required double rawPrice,
+    String priceInputCurrency = 'usd',
+    double quantity = 0,
+    double minStock = 0,
+    String unit = 'piece',
+    String category = 'عام',
+    int? costPrice,
+    String expiryDate = '',
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('اسم المادة مطلوب');
+    }
+    if (rawPrice < 0) {
+      throw ArgumentError('سعر البيع يجب أن يكون رقماً غير سالب');
+    }
+    if (quantity < 0 || minStock < 0) {
+      throw ArgumentError('الكمية وحد النقص يجب أن يكونا غير سالبين');
+    }
+    if (costPrice != null && costPrice < 0) {
+      throw ArgumentError('سعر الشراء يجب أن يكون رقماً غير سالب');
+    }
+
+    final normBarcode = normalizeBarcode(barcode);
+    if (normBarcode.isNotEmpty) {
+      for (final existing in products) {
+        if (normalizeBarcode(existing.barcode) == normBarcode && existing.id != id) {
+          throw ArgumentError('الباركود مسجل مسبقاً للمادة: ${existing.name}');
+        }
+      }
+    }
+
+    final rate = settings.exchangeRate > 0 ? settings.exchangeRate : 15000.0;
+    final priceUsd = priceInputCurrency == 'syp'
+        ? roundUsd(rawPrice / rate)
+        : roundUsd(rawPrice);
+    final sypPrice = (priceUsd * rate).round();
+    final now = DateTime.now().toIso8601String();
+
+    Product? previous;
+    if (id != null) {
+      for (final p in products) {
+        if (p.id == id) {
+          previous = p;
+          break;
+        }
+      }
+    }
+
+    final record = Product(
+      id: previous?.id ?? _uuid.v4(),
+      name: cleanName,
+      barcode: normBarcode,
+      priceUsd: priceUsd,
+      price: sypPrice,
+      quantity: roundQty(quantity),
+      minStock: roundQty(minStock),
+      unit: unit == 'kg' ? 'kg' : 'piece',
+      category: category.trim().isEmpty ? 'عام' : category.trim(),
+      costPrice: costPrice,
+      expiryDate: expiryDate.trim(),
+      createdAt: previous?.createdAt ?? now,
+      updatedAt: now,
+    );
+
+    await db.saveProduct(record);
+    products = await db.listProducts();
+    notifyListeners();
+    return record;
+  }
+
+  Future<void> deleteProduct(String id) async {
+    await db.deleteProduct(id);
+    products = await db.listProducts();
+    notifyListeners();
+  }
+
+  Future<Customer> addQuickCustomer({required String name, String phone = ''}) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty) {
+      throw ArgumentError('اسم الزبون مطلوب');
+    }
+    final lower = cleanName.toLowerCase();
+    for (final c in customers) {
+      if (c.name.trim().toLowerCase() == lower) {
+        throw ArgumentError('الزبون "${c.name}" مسجل مسبقاً');
+      }
+    }
+    final now = DateTime.now().toIso8601String();
+    final customer = Customer(
+      id: _uuid.v4(),
+      name: cleanName,
+      phone: normalizeDigits(phone).replaceAll(RegExp(r'\s+'), ''),
+      createdAt: now,
+      updatedAt: now,
+    );
+    await db.saveCustomer(customer);
+    customers = await db.listCustomers();
+    notifyListeners();
+    return customer;
+  }
+
+  Future<Sale> completeSale({
+    required List<SaleItem> cart,
+    String? paidSyp,
+    String paymentMethod = 'cash',
+    String? customerId,
+    String customerName = '',
+  }) async {
+    final sale = createSaleRecord(
+      cart: cart,
+      shift: activeShift,
+      paidSyp: paidSyp,
+      exchangeRate: settings.exchangeRate,
+      paymentMethod: paymentMethod,
+      customerId: customerId,
+      customerName: customerName,
+    );
+
+    await db.saveSale(sale);
+
+    final updatedProducts = applySaleStockDeduction(products, sale);
+    for (final p in updatedProducts) {
+      await db.saveProduct(p);
+    }
+
+    if (sale.paymentMethod == 'credit' &&
+        sale.customerId != null &&
+        sale.debtAmountSyp > 0) {
+      final entry = DebtEntry(
+        id: _uuid.v4(),
+        customerId: sale.customerId!,
+        type: 'debt',
+        amountSyp: sale.debtAmountSyp,
+        note: 'فاتورة مبيعات (${sale.items.length} مواد)',
+        saleId: sale.id,
+        workerName: sale.workerName,
+        createdAt: sale.createdAt,
+      );
+      await db.saveDebtEntry(entry);
+    }
+
+    await reloadAll();
+    return sale;
+  }
+
+  Future<void> voidSale(String saleId) async {
+    Sale? target;
+    for (final s in sales) {
+      if (s.id == saleId) {
+        target = s;
+        break;
+      }
+    }
+    if (target == null || target.isVoided) return;
+
+    final now = DateTime.now().toIso8601String();
+    await db.saveSale(target.copyWith(status: 'voided', voidedAt: now));
+
+    final qtyByProduct = <String, double>{};
+    for (final item in target.items) {
+      qtyByProduct[item.productId] = (qtyByProduct[item.productId] ?? 0) + item.qty;
+    }
+    for (final p in products) {
+      final restoreQty = qtyByProduct[p.id];
+      if (restoreQty != null) {
+        await db.saveProduct(
+          p.copyWith(quantity: roundQty(p.quantity + restoreQty), updatedAt: now),
+        );
+      }
+    }
+
+    for (final entry in debtEntries) {
+      if (entry.saleId == saleId) {
+        await db.deleteDebtEntry(entry.id);
+      }
+    }
+
+    await reloadAll();
   }
 }
