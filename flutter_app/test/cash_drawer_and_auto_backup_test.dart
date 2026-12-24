@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:khair_al_sham/data/app_database.dart';
 import 'package:khair_al_sham/data/app_state.dart';
-import 'package:khair_al_sham/domain/sales_logic.dart';
+import 'package:khair_al_sham/models/models.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -22,12 +22,14 @@ void main() {
 
     await state.completeSale(
       cart: [
-        CartItem(
+        SaleItem(
           productId: prod.id,
           name: prod.name,
           unit: prod.unit,
           qty: 2,
+          unitPriceUsd: 2.0,
           unitPriceSyp: 20000,
+          lineTotalSyp: 40000,
         ),
       ],
       paidSyp: '40000',

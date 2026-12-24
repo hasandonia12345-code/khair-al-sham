@@ -656,7 +656,7 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                       onPressed: _busy
                           ? null
                           : () async {
-                              final selectedDir = await FilePicker.platform.getDirectoryPath(
+                              final selectedDir = await FilePicker.getDirectoryPath(
                                 dialogTitle: 'اختر مجلد أو فلاشة USB للنسخ الاحتياطي التلقائي',
                               );
                               if (selectedDir == null || selectedDir.trim().isEmpty) return;
