@@ -34,6 +34,7 @@ void main() {
 
     final state = AppState(db: InMemoryAppStore());
     await state.reloadAll();
+    await state.openShift('حسن');
     await state.saveProductFromInput(
       name: 'شاي أخضر',
       barcode: '62812345',
