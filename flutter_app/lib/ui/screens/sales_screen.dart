@@ -479,7 +479,7 @@ class _SalesScreenState extends State<SalesScreen> {
       children: [
         // Right Pane (~58% in RTL): Search + Quick Filters + Dense Product Grid
         Expanded(
-          flex: 67,
+          flex: 66,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 12, 12),
             child: Column(
@@ -637,7 +637,7 @@ class _SalesScreenState extends State<SalesScreen> {
         const VerticalDivider(width: 1, thickness: 1),
         // Left Pane (~42% in RTL): Live Invoice Cart & Checkout
         Expanded(
-          flex: 33,
+          flex: 34,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
             child: Card(
@@ -649,16 +649,22 @@ class _SalesScreenState extends State<SalesScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
                     child: Row(
                       children: [
-                        Text(
-                          'سلة الفاتورة (${_cart.length})',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Text(
+                            'سلة الفاتورة (${_cart.length})',
+                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        const Spacer(),
                         if (_cart.isNotEmpty)
                           TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              visualDensity: VisualDensity.compact,
+                            ),
                             onPressed: _handleEscKey,
-                            icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                            label: const Text('تفريغ (Esc)'),
+                            icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+                            label: const Text('تفريغ'),
                           ),
                       ],
                     ),
@@ -699,21 +705,26 @@ class _SalesScreenState extends State<SalesScreen> {
                                       ),
                                     ),
                                     IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      icon: const Icon(Icons.remove_circle_outline, size: 19),
                                       onPressed: () {
                                         setState(() {
                                           _cart = updateCartItemQty(_cart, item.productId, item.qty - 1);
                                         });
                                       },
                                     ),
-                                    Text(
-                                      '${item.qty}',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                                      child: Text(
+                                        '${item.qty}',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      ),
                                     ),
                                     IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      icon: const Icon(Icons.add_circle_outline, size: 20),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                                      icon: const Icon(Icons.add_circle_outline, size: 19),
                                       onPressed: () {
                                         setState(() {
                                           _cart = updateCartItemQty(_cart, item.productId, item.qty + 1);
@@ -721,10 +732,11 @@ class _SalesScreenState extends State<SalesScreen> {
                                       },
                                     ),
                                     SizedBox(
-                                      width: 82,
+                                      width: 72,
                                       child: Text(
                                         formatSyp(item.lineTotalSyp, currency: state.settings.currency),
                                         textAlign: TextAlign.end,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
                                       ),
                                     ),
@@ -741,9 +753,18 @@ class _SalesScreenState extends State<SalesScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         SegmentedButton<String>(
+                          style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact,
+                          ),
                           segments: const [
-                            ButtonSegment(value: 'cash', label: Text('نقدي')),
-                            ButtonSegment(value: 'credit', label: Text('آجل / دين (F4)')),
+                            ButtonSegment(
+                              value: 'cash',
+                              label: Text('نقدي', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                            ButtonSegment(
+                              value: 'credit',
+                              label: Text('آجل (F4)', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
                           ],
                           selected: {_paymentMethod},
                           onSelectionChanged: (sel) => setState(() => _paymentMethod = sel.first),
@@ -802,13 +823,19 @@ class _SalesScreenState extends State<SalesScreen> {
                           child: Row(
                             children: [
                               const Text('الإجمالي:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                              const Spacer(),
-                              Text(
-                                formatSyp(totals.totalSyp, currency: state.settings.currency),
-                                style: TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.priceColor(context),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Text(
+                                    formatSyp(totals.totalSyp, currency: state.settings.currency),
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.priceColor(context),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
