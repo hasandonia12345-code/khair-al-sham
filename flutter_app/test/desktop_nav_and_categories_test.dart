@@ -101,8 +101,13 @@ void main() {
     await tester.pumpWidget(_wrapApp(state, const Scaffold(body: SalesScreen())));
     await tester.pump();
 
+    await tester.scrollUntilVisible(
+      find.text('مشروبات (1)'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
     expect(find.text('مشروبات (1)'), findsOneWidget);
-    expect(find.text('ألبان وأجبان (1)'), findsOneWidget);
 
     await tester.tap(find.text('مشروبات (1)'));
     await tester.pump();

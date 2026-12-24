@@ -573,7 +573,7 @@ class _SalesScreenState extends State<SalesScreen> {
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 40,
+                  height: 44,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [

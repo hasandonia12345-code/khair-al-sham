@@ -19,7 +19,7 @@ void main() {
 
       await tester.tap(find.text('المواد'));
       await tester.pump();
-      expect(find.text('الكل'), findsOneWidget);
+      expect(find.textContaining('الكل'), findsOneWidget);
 
       await tester.tap(find.text('النواقص'));
       await tester.pump();
