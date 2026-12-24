@@ -430,9 +430,9 @@ class _SalesScreenState extends State<SalesScreen> {
                         ),
                         if (isDesktop && _subTab == 0) ...[
                           const SizedBox(width: 12),
-                          Chip(
-                            avatar: const Icon(Icons.qr_code_2, size: 16),
-                            label: const Text(
+                          const Chip(
+                            avatar: Icon(Icons.qr_code_2, size: 16),
+                            label: Text(
                               'جاهز لقارئ الباركود USB • F2 بحث • F9 بيع',
                               style: TextStyle(fontSize: 12),
                             ),

@@ -135,7 +135,7 @@ ProductMergePlan planProductMerge({
     if (normBar.isNotEmpty) {
       byBarcode[normBar] = p;
     }
-    final normName = normalizeArabic(p.name);
+    final normName = normalizeArabicBase(p.name);
     if (normName.isNotEmpty) {
       byName[normName] = p;
     }
@@ -151,7 +151,7 @@ ProductMergePlan planProductMerge({
     if (cleanName.isEmpty) continue;
 
     final cleanBarcode = normalizeBarcodeInput(raw.barcode);
-    final normName = normalizeArabic(cleanName);
+    final normName = normalizeArabicBase(cleanName);
 
     final matched = byId[raw.id] ??
         (cleanBarcode.isNotEmpty ? byBarcode[cleanBarcode] : null) ??
