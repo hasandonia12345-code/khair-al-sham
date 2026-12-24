@@ -18,7 +18,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState(db: InMemoryAppStore());
-    await state.initialize();
+    await state.reloadAll();
 
     await tester.pumpWidget(KhairAlShamApp(appState: state));
     await tester.pump();
@@ -38,7 +38,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState(db: InMemoryAppStore());
-    await state.initialize();
+    await state.reloadAll();
 
     await tester.pumpWidget(KhairAlShamApp(appState: state));
     await tester.pump();

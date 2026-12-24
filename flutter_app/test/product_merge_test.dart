@@ -110,7 +110,7 @@ void main() {
     test('merges products without touching existing sales, shifts, customers, or debts', () async {
       final store = InMemoryAppStore();
       final state = AppState(db: store);
-      await state.initialize();
+      await state.reloadAll();
 
       await state.openShift('أبو عمر');
       final existingProd = await state.saveProductFromInput(

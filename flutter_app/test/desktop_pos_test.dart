@@ -33,7 +33,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState(db: InMemoryAppStore());
-    await state.initialize();
+    await state.reloadAll();
     await state.saveProductFromInput(
       name: 'شاي أخضر',
       barcode: '62812345',
@@ -59,7 +59,7 @@ void main() {
     // Complete sale with F9 shortcut
     await tester.sendKeyEvent(LogicalKeyboardKey.f9);
     await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(state.sales.length, 1);
     expect(find.textContaining('سلة الفاتورة (0)'), findsOneWidget);
@@ -73,7 +73,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final state = AppState(db: InMemoryAppStore());
-    await state.initialize();
+    await state.reloadAll();
     await state.saveProductFromInput(
       name: 'قهوة شامية',
       barcode: '62899999',
