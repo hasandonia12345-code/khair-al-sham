@@ -586,7 +586,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Widget _buildDesktopTable(BuildContext context, AppState state, List<Product> filtered) {
-    final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       child: SizedBox(
