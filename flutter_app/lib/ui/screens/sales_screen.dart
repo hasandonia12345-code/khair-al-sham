@@ -33,6 +33,7 @@ class _SalesScreenState extends State<SalesScreen> {
   int _subTab = 0; // 0 = POS, 1 = Today's invoices
   String _searchQuery = '';
   String _desktopFilter = 'all'; // all, top, in_stock
+  String? _selectedCategory;
   List<SaleItem> _cart = const [];
   String _paymentMethod = 'cash';
   String? _selectedCustomerId;
@@ -146,6 +147,7 @@ class _SalesScreenState extends State<SalesScreen> {
     );
     final barcodeCtrl = TextEditingController(text: isCode ? rawInput : '');
     final priceCtrl = TextEditingController(text: parsedSpoken?.price ?? '');
+    final categoryCtrl = TextEditingController(text: _selectedCategory ?? 'عام');
     var currency = parsedSpoken?.currency ?? 'syp';
 
     await showDialog<void>(
@@ -191,6 +193,29 @@ class _SalesScreenState extends State<SalesScreen> {
                   selected: {currency},
                   onSelectionChanged: (sel) => setDState(() => currency = sel.first),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: categoryCtrl,
+                  onChanged: (_) => setDState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'التصنيف',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: state.suggestedCategories.map((cat) {
+                    return ChoiceChip(
+                      label: Text(cat, style: const TextStyle(fontSize: 11)),
+                      selected: categoryCtrl.text.trim() == cat,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setDState(() => categoryCtrl.text = cat),
+                    );
+                  }).toList(),
+                ),
               ],
             ),
           ),
@@ -212,6 +237,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     barcode: barcodeCtrl.text,
                     rawPrice: price,
                     priceInputCurrency: currency,
+                    category: categoryCtrl.text,
                     quantity: 1,
                   );
                   if (dCtx.mounted) Navigator.of(dCtx).pop();
@@ -463,6 +489,18 @@ class _SalesScreenState extends State<SalesScreen> {
       paymentMethod: _paymentMethod,
     );
 
+    final categories = state.productCategories;
+    if (_selectedCategory != null && !categories.contains(_selectedCategory)) {
+      _selectedCategory = null;
+    }
+    final categoryCounts = <String, int>{};
+    for (final p in state.products) {
+      final c = p.category.trim();
+      if (c.isNotEmpty) {
+        categoryCounts[c] = (categoryCounts[c] ?? 0) + 1;
+      }
+    }
+
     List<Product> catalog;
     if (_searchQuery.trim().isNotEmpty) {
       catalog = searchProducts(state.products, _searchQuery);
@@ -472,6 +510,9 @@ class _SalesScreenState extends State<SalesScreen> {
       catalog = state.products.where((p) => p.quantity > 0).toList();
     } else {
       catalog = state.products;
+    }
+    if (_selectedCategory != null) {
+      catalog = catalog.where((p) => p.category == _selectedCategory).toList();
     }
 
     return Row(
@@ -531,25 +572,53 @@ class _SalesScreenState extends State<SalesScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: Text('الكل (${state.products.length})'),
-                      selected: _desktopFilter == 'all',
-                      onSelected: (_) => setState(() => _desktopFilter = 'all'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('الأكثر مبيعاً'),
-                      selected: _desktopFilter == 'top',
-                      onSelected: (_) => setState(() => _desktopFilter = 'top'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('المتوفر فقط'),
-                      selected: _desktopFilter == 'in_stock',
-                      onSelected: (_) => setState(() => _desktopFilter = 'in_stock'),
-                    ),
-                  ],
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      ChoiceChip(
+                        label: Text('الكل (${state.products.length})'),
+                        selected: _desktopFilter == 'all' && _selectedCategory == null,
+                        onSelected: (_) => setState(() {
+                          _desktopFilter = 'all';
+                          _selectedCategory = null;
+                        }),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('الأكثر مبيعاً'),
+                        selected: _desktopFilter == 'top',
+                        onSelected: (_) => setState(() => _desktopFilter = 'top'),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('المتوفر فقط'),
+                        selected: _desktopFilter == 'in_stock',
+                        onSelected: (_) => setState(() => _desktopFilter = 'in_stock'),
+                      ),
+                      if (categories.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          child: VerticalDivider(width: 1, thickness: 1),
+                        ),
+                        ...categories.map((cat) {
+                          final selected = _selectedCategory == cat;
+                          final count = categoryCounts[cat] ?? 0;
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 6),
+                            child: ChoiceChip(
+                              label: Text('$cat ($count)'),
+                              selected: selected,
+                              onSelected: (_) => setState(() {
+                                _selectedCategory = selected ? null : cat;
+                              }),
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Expanded(

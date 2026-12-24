@@ -30,9 +30,49 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
     if (PlatformCapabilities.current.supportsVoiceInput) {
       unawaited(ArabicVoiceService.instance.warmUp());
     }
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
+    super.dispose();
+  }
+
+  bool _handleGlobalKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final kb = HardwareKeyboard.instance;
+    if (!kb.isAltPressed || kb.isControlPressed || kb.isMetaPressed) {
+      return false;
+    }
+
+    int? target;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
+      target = 0;
+    } else if (key == LogicalKeyboardKey.digit2 || key == LogicalKeyboardKey.numpad2) {
+      target = 1;
+    } else if (key == LogicalKeyboardKey.digit3 || key == LogicalKeyboardKey.numpad3) {
+      target = 2;
+    } else if (key == LogicalKeyboardKey.digit4 || key == LogicalKeyboardKey.numpad4) {
+      target = 3;
+    } else if (key == LogicalKeyboardKey.digit5 || key == LogicalKeyboardKey.numpad5) {
+      target = 4;
+    }
+
+    if (target == null) return false;
+    final nextIndex = target;
+    if (_selectedIndex != nextIndex) {
+      setState(() => _selectedIndex = nextIndex);
+    }
+    return true;
   }
 
   Future<void> _showShiftDialog(BuildContext context, AppState state) async {
@@ -190,50 +230,27 @@ class _AppShellState extends State<AppShell> {
     final activeShift = state.activeShift;
     final badgeCount = state.shortagesBadgeCount;
     final isDark = state.themeMode == ThemeMode.dark;
-    final caps = PlatformCapabilities.current;
-    final subtitle = caps.isDesktop
-        ? 'نسخة سطح المكتب — بدون إنترنت'
-        : 'نسخة أندرويد — بدون إنترنت';
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.digit1, alt: true): () =>
-            setState(() => _selectedIndex = 0),
-        const SingleActivator(LogicalKeyboardKey.digit2, alt: true): () =>
-            setState(() => _selectedIndex = 1),
-        const SingleActivator(LogicalKeyboardKey.digit3, alt: true): () =>
-            setState(() => _selectedIndex = 2),
-        const SingleActivator(LogicalKeyboardKey.digit4, alt: true): () =>
-            setState(() => _selectedIndex = 3),
-        const SingleActivator(LogicalKeyboardKey.digit5, alt: true): () =>
-            setState(() => _selectedIndex = 4),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (isDesktopLayout(constraints.maxWidth)) {
+          return _buildDesktopShell(
+            context: context,
+            state: state,
+            activeShift: activeShift,
+            badgeCount: badgeCount,
+            isDark: isDark,
+            extendedRail: constraints.maxWidth >= 1180,
+          );
+        }
+        return _buildMobileShell(
+          context: context,
+          state: state,
+          activeShift: activeShift,
+          badgeCount: badgeCount,
+          isDark: isDark,
+        );
       },
-      child: Focus(
-        autofocus: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (isDesktopLayout(constraints.maxWidth)) {
-              return _buildDesktopShell(
-                context: context,
-                state: state,
-                activeShift: activeShift,
-                badgeCount: badgeCount,
-                isDark: isDark,
-                subtitle: subtitle,
-                extendedRail: constraints.maxWidth >= 1180,
-              );
-            }
-            return _buildMobileShell(
-              context: context,
-              state: state,
-              activeShift: activeShift,
-              badgeCount: badgeCount,
-              isDark: isDark,
-              subtitle: subtitle,
-            );
-          },
-        ),
-      ),
     );
   }
 
@@ -243,49 +260,15 @@ class _AppShellState extends State<AppShell> {
     required dynamic activeShift,
     required int badgeCount,
     required bool isDark,
-    required String subtitle,
     required bool extendedRail,
   }) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 60,
-        title: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white30),
-              ),
-              child: const Text(
-                'خ',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'خير الشام',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              ],
-            ),
-          ],
+        toolbarHeight: 56,
+        title: const Text(
+          'خير الشام',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
         ),
         actions: [
           Padding(
@@ -400,17 +383,10 @@ class _AppShellState extends State<AppShell> {
     required dynamic activeShift,
     required int badgeCount,
     required bool isDark,
-    required String subtitle,
   }) {
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('خير الشام', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-          ],
-        ),
+        title: const Text('خير الشام', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),

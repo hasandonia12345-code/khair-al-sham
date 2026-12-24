@@ -44,6 +44,17 @@ class AppState extends ChangeNotifier {
     return autoLow + manualPending;
   }
 
+  static const List<String> defaultProductCategories = [
+    'عام',
+    'مواد غذائية',
+    'مشروبات',
+    'ألبان وأجبان',
+    'منظفات',
+    'حلويات وسناك',
+    'مخبوزات',
+    'خضار وفواكه',
+  ];
+
   List<String> get productCategories {
     final set = <String>{};
     for (final p in products) {
@@ -52,6 +63,18 @@ class AppState extends ChangeNotifier {
     }
     final list = set.toList()..sort();
     return list;
+  }
+
+  List<String> get suggestedCategories {
+    final ordered = <String>[];
+    final seen = <String>{};
+    for (final c in [...productCategories, ...defaultProductCategories]) {
+      final trimmed = c.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        ordered.add(trimmed);
+      }
+    }
+    return ordered;
   }
 
   List<Product> getTopSellingProducts({int limit = 8}) {

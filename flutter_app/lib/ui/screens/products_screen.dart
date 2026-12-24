@@ -288,8 +288,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         Expanded(
                           child: TextField(
                             controller: categoryCtrl,
+                            onChanged: (_) => setSheetState(() {}),
                             decoration: const InputDecoration(
                               labelText: 'التصنيف',
+                              hintText: 'اختر تصنيفاً أو اكتب جديداً',
                               border: OutlineInputBorder(),
                             ),
                           ),
@@ -306,6 +308,24 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: state.suggestedCategories.map((cat) {
+                        final isSelected = categoryCtrl.text.trim() == cat;
+                        return ChoiceChip(
+                          label: Text(cat, style: const TextStyle(fontSize: 12)),
+                          selected: isSelected,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) {
+                            setSheetState(() {
+                              categoryCtrl.text = cat;
+                            });
+                          },
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 16),
                     FilledButton.icon(
@@ -362,9 +382,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
 
     final searched = searchProducts(state.products, _searchQuery);
-    final filtered = _selectedCategory == 'الكل'
-        ? searched
-        : searched.where((p) => p.category == _selectedCategory).toList();
+    final filtered = (_selectedCategory == 'الكل'
+            ? List<Product>.from(searched)
+            : searched.where((p) => p.category == _selectedCategory).toList())
+      ..sort((a, b) {
+        final catCmp = a.category.compareTo(b.category);
+        return catCmp != 0 ? catCmp : a.name.compareTo(b.name);
+      });
+    final categoryCounts = <String, int>{};
+    for (final p in state.products) {
+      final c = p.category.trim();
+      if (c.isNotEmpty) {
+        categoryCounts[c] = (categoryCounts[c] ?? 0) + 1;
+      }
+    }
     final lowCount = getAutoLowStockProducts(state.products).length;
 
     return CallbackShortcuts(
@@ -452,8 +483,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
               itemBuilder: (ctx, i) {
                 final cat = categories[i];
                 final selected = cat == _selectedCategory;
+                final count = cat == 'الكل' ? state.products.length : (categoryCounts[cat] ?? 0);
                 return ChoiceChip(
-                  label: Text(cat),
+                  label: Text('$cat ($count)'),
                   selected: selected,
                   onSelected: (_) => setState(() => _selectedCategory = cat),
                 );
@@ -626,7 +658,23 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         ),
                       ),
                     ),
-                    DataCell(Text(product.category)),
+                    DataCell(
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.secondaryContainer.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          product.category,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).colorScheme.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
                     DataCell(Text(product.priceUsd.toStringAsFixed(2))),
                     DataCell(
                       Text(
