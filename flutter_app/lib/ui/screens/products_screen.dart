@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
@@ -8,6 +9,7 @@ import '../../domain/arabic_search.dart';
 import '../../domain/pricing.dart';
 import '../../domain/sales_logic.dart';
 import '../../models/models.dart';
+import '../../services/platform_capabilities.dart';
 import '../../services/voice_service.dart';
 import '../widgets/barcode_scanner_sheet.dart';
 import '../widgets/confirm_dialog.dart';
@@ -29,12 +31,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_voice.warmUp());
+    if (PlatformCapabilities.current.supportsVoiceInput) {
+      unawaited(_voice.warmUp());
+    }
   }
 
   @override
   void dispose() {
-    _voice.stop();
+    if (PlatformCapabilities.current.supportsVoiceInput) {
+      _voice.stop();
+    }
     _searchController.dispose();
     super.dispose();
   }
@@ -139,6 +145,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const Spacer(),
+                        if (PlatformCapabilities.current.supportsVoiceInput)
                         IconButton(
                           tooltip: 'إدخال صوتي (مثال: زيت سعر 1.5 دولار)',
                           color: listeningForm ? Colors.red : null,
@@ -178,17 +185,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: () async {
-                            final code = await openBarcodeScanner(ctx);
-                            if (code != null) {
-                              setSheetState(() => barcodeCtrl.text = code);
-                            }
-                          },
-                          icon: const Icon(Icons.qr_code_scanner),
-                          label: const Text('مسح'),
-                        ),
+                        if (PlatformCapabilities.current.supportsCameraScanner) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: () async {
+                              final code = await openBarcodeScanner(ctx);
+                              if (code != null) {
+                                setSheetState(() => barcodeCtrl.text = code);
+                              }
+                            },
+                            icon: const Icon(Icons.qr_code_scanner),
+                            label: const Text('مسح'),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -361,8 +370,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
         : searched.where((p) => p.category == _selectedCategory).toList();
     final lowCount = getAutoLowStockProducts(state.products).length;
 
-    return Scaffold(
-      body: Column(
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () {
+          unawaited(_openProductForm(context, state));
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktop = isDesktopLayout(constraints.maxWidth);
+              return Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
@@ -390,25 +410,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _scanForSearch,
-                        icon: const Icon(Icons.qr_code_scanner, size: 18),
-                        label: const Text('كاميرا'),
+                    if (PlatformCapabilities.current.supportsCameraScanner) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _scanForSearch,
+                          icon: const Icon(Icons.qr_code_scanner, size: 18),
+                          label: const Text('كاميرا'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: _isListening
-                            ? OutlinedButton.styleFrom(foregroundColor: Colors.red)
-                            : null,
-                        onPressed: _voiceForSearch,
-                        icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
-                        label: Text(_isListening ? 'إيقاف' : 'صوت'),
+                      const SizedBox(width: 8),
+                    ],
+                    if (PlatformCapabilities.current.supportsVoiceInput) ...[
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: _isListening
+                              ? OutlinedButton.styleFrom(foregroundColor: Colors.red)
+                              : null,
+                          onPressed: _voiceForSearch,
+                          icon: Icon(_isListening ? Icons.mic : Icons.mic_none, size: 18),
+                          label: Text(_isListening ? 'إيقاف' : 'صوت'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: FilledButton.icon(
                         onPressed: () => _openProductForm(context, state),
@@ -480,7 +504,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       ),
                     ),
                   )
-                : ListView.builder(
+                : (isDesktop
+                    ? _buildDesktopTable(context, state, filtered)
+                    : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                     itemCount: filtered.length,
                     itemBuilder: (ctx, idx) {
@@ -551,9 +577,121 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         ),
                       );
                     },
-                  ),
+                  )),
           ),
         ],
+      );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopTable(BuildContext context, AppState state, List<Product> filtered) {
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      child: SizedBox(
+        width: double.infinity,
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 44,
+              dataRowMinHeight: 44,
+              dataRowMaxHeight: 54,
+              columnSpacing: 20,
+              columns: const [
+                DataColumn(label: Text('الباركود', style: TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text('اسم المادة', style: TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text('التصنيف', style: TextStyle(fontWeight: FontWeight.bold))),
+                DataColumn(label: Text('السعر (\$)', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
+                DataColumn(label: Text('السعر (ل.س)', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
+                DataColumn(label: Text('التكلفة', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
+                DataColumn(label: Text('المخزون', style: TextStyle(fontWeight: FontWeight.bold)), numeric: true),
+                DataColumn(label: Text('إجراءات', style: TextStyle(fontWeight: FontWeight.bold))),
+              ],
+              rows: filtered.map((product) {
+                final sypPrice = getProductSypPrice(product, state.settings.exchangeRate);
+                final isLow = product.minStock > 0 && product.quantity <= product.minStock;
+                final unitLabel = product.unit == 'kg' ? 'كغ' : 'قطعة';
+                return DataRow(
+                  cells: [
+                    DataCell(Text(product.barcode.isEmpty ? '—' : product.barcode)),
+                    DataCell(
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: Text(
+                          product.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    DataCell(Text(product.category)),
+                    DataCell(Text(product.priceUsd.toStringAsFixed(2))),
+                    DataCell(
+                      Text(
+                        formatSyp(sypPrice, currency: state.settings.currency),
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      Text(
+                        product.costPrice != null
+                            ? formatSyp(product.costPrice!, currency: state.settings.currency)
+                            : '—',
+                      ),
+                    ),
+                    DataCell(
+                      Text(
+                        '${product.quantity} $unitLabel',
+                        style: TextStyle(
+                          color: isLow ? Colors.red.shade600 : null,
+                          fontWeight: isLow ? FontWeight.bold : null,
+                        ),
+                      ),
+                    ),
+                    DataCell(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'تعديل',
+                            onPressed: () => _openProductForm(context, state, editing: product),
+                            icon: const Icon(Icons.edit_outlined, size: 19),
+                          ),
+                          IconButton(
+                            tooltip: 'حذف',
+                            onPressed: () async {
+                              final confirmed = await showArabicConfirmDialog(
+                                context,
+                                title: 'حذف المادة',
+                                message: 'هل أنت متأكد من حذف «${product.name}»؟',
+                                confirmLabel: 'حذف',
+                                isDestructive: true,
+                              );
+                              if (confirmed) {
+                                await state.deleteProduct(product.id);
+                                _showSnack('تم حذف المادة');
+                              }
+                            },
+                            icon: Icon(Icons.delete_outline, size: 19, color: Colors.red.shade600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        ),
       ),
     );
   }

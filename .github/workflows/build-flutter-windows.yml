@@ -1,0 +1,95 @@
+name: Build Khair Al-Sham Windows Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/build-flutter-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows-desktop:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Windows desktop platform files
+        working-directory: flutter_app
+        run: flutter create --platforms=windows --org com.khairalsham --project-name khair_al_sham .
+
+      - name: Install Dart dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Run static analysis
+        working-directory: flutter_app
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run unit, SQLite, and widget tests
+        working-directory: flutter_app
+        run: flutter test --timeout 30s
+
+      - name: Build Windows Release (x64)
+        working-directory: flutter_app
+        run: flutter build windows --release
+
+      - name: Package portable Windows ZIP
+        shell: pwsh
+        run: |
+          $releaseDir = "flutter_app/build/windows/x64/runner/Release"
+          if (-not (Test-Path "$releaseDir/khair_al_sham.exe")) {
+            throw "khair_al_sham.exe not found in $releaseDir"
+          }
+          Compress-Archive -Path "$releaseDir/*" -DestinationPath "khair-al-sham-windows.zip" -Force
+
+      - name: Publish direct Windows ZIP mirror to orphan win-latest branch
+        shell: bash
+        run: |
+          VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
+          TAG="v${VERSION/+/-b}"
+          rm -rf /tmp/win-mirror
+          mkdir -p /tmp/win-mirror
+          cp khair-al-sham-windows.zip /tmp/win-mirror/khair-al-sham-windows.zip
+          printf '{"version":"%s","tag":"%s"}\n' "$VERSION" "$TAG" > /tmp/win-mirror/version.json
+          cd /tmp/win-mirror
+          git init -b win-latest
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add khair-al-sham-windows.zip version.json
+          git commit -m "chore: publish Windows Desktop $TAG"
+          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" win-latest:win-latest
+
+      - name: Publish Windows ZIP to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
+          TAG="v${VERSION/+/-b}"
+          echo "Publishing Windows ZIP to release tag: $TAG (version $VERSION)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" khair-al-sham-windows.zip --clobber
+          else
+            gh release create "$TAG" khair-al-sham-windows.zip \
+              --title "خير الشام $VERSION" \
+              --notes "إصدار ويندوز وأندرويد لتطبيق خير الشام ($VERSION)." \
+              --latest
+          fi
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: khair-al-sham-windows-x64
+          path: khair-al-sham-windows.zip
+          retention-days: 30

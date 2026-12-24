@@ -6,6 +6,7 @@ import '../../domain/arabic_search.dart';
 import '../../domain/pricing.dart';
 import '../../domain/sales_logic.dart';
 import '../../models/models.dart';
+import '../../services/platform_capabilities.dart';
 import '../widgets/barcode_scanner_sheet.dart';
 import '../widgets/confirm_dialog.dart';
 
@@ -155,31 +156,52 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
     final state = context.watch<AppState>();
     final autoLow = getAutoLowStockProducts(state.products);
 
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<int>(
-              segments: [
-                ButtonSegment(
-                  value: 0,
-                  label: Text('قائمة النواقص (${state.shortagesBadgeCount})'),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (isDesktopLayout(constraints.maxWidth)) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 55,
+                child: _buildShortagesListView(context, state, autoLow),
+              ),
+              const VerticalDivider(width: 1, thickness: 1),
+              Expanded(
+                flex: 45,
+                child: _buildQuickStocktakeView(context, state),
+              ),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  segments: [
+                    ButtonSegment(
+                      value: 0,
+                      label: Text('قائمة النواقص (${state.shortagesBadgeCount})'),
+                    ),
+                    const ButtonSegment(value: 1, label: Text('جرد سريع')),
+                  ],
+                  selected: {_subTab},
+                  onSelectionChanged: (sel) => setState(() => _subTab = sel.first),
                 ),
-                const ButtonSegment(value: 1, label: Text('جرد سريع')),
-              ],
-              selected: {_subTab},
-              onSelectionChanged: (sel) => setState(() => _subTab = sel.first),
+              ),
             ),
-          ),
-        ),
-        Expanded(
-          child: _subTab == 0
-              ? _buildShortagesListView(context, state, autoLow)
-              : _buildQuickStocktakeView(context, state),
-        ),
-      ],
+            Expanded(
+              child: _subTab == 0
+                  ? _buildShortagesListView(context, state, autoLow)
+                  : _buildQuickStocktakeView(context, state),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -347,12 +369,14 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _scanForStocktake(state),
-                      icon: const Icon(Icons.qr_code_scanner, size: 18),
-                      label: const Text('كاميرا'),
-                    ),
+                    if (PlatformCapabilities.current.supportsCameraScanner) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: () => _scanForStocktake(state),
+                        icon: const Icon(Icons.qr_code_scanner, size: 18),
+                        label: const Text('كاميرا'),
+                      ),
+                    ],
                   ],
                 ),
                 if (selected != null) ...[

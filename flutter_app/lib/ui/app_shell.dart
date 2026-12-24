@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_state.dart';
 import '../domain/pricing.dart';
+import '../services/platform_capabilities.dart';
 import '../services/voice_service.dart';
 import 'screens/data_reports_screen.dart';
 import 'screens/debts_screen.dart';
@@ -26,7 +28,9 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    unawaited(ArabicVoiceService.instance.warmUp());
+    if (PlatformCapabilities.current.supportsVoiceInput) {
+      unawaited(ArabicVoiceService.instance.warmUp());
+    }
   }
 
   Future<void> _showShiftDialog(BuildContext context, AppState state) async {
@@ -104,6 +108,7 @@ class _AppShellState extends State<AppShell> {
         title: const Text('تحديث سعر صرف الدولار'),
         content: TextField(
           controller: controller,
+          autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
             labelText: 'سعر 1 دولار بالليرة السورية',
@@ -129,38 +134,232 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  Widget _buildActiveScreen() {
+    switch (_selectedIndex) {
+      case 0:
+        return const SalesScreen();
+      case 1:
+        return const ProductsScreen();
+      case 2:
+        return const ShortagesScreen();
+      case 3:
+        return const DebtsScreen();
+      default:
+        return const DataReportsScreen();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final activeShift = state.activeShift;
     final badgeCount = state.shortagesBadgeCount;
     final isDark = state.themeMode == ThemeMode.dark;
+    final caps = PlatformCapabilities.current;
+    final subtitle = caps.isDesktop
+        ? 'نسخة سطح المكتب — بدون إنترنت'
+        : 'نسخة أندرويد — بدون إنترنت';
 
-    Widget bodyContent;
-    switch (_selectedIndex) {
-      case 0:
-        bodyContent = const SalesScreen();
-        break;
-      case 1:
-        bodyContent = const ProductsScreen();
-        break;
-      case 2:
-        bodyContent = const ShortagesScreen();
-        break;
-      case 3:
-        bodyContent = const DebtsScreen();
-        break;
-      default:
-        bodyContent = const DataReportsScreen();
-    }
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.digit1, alt: true): () =>
+            setState(() => _selectedIndex = 0),
+        const SingleActivator(LogicalKeyboardKey.digit2, alt: true): () =>
+            setState(() => _selectedIndex = 1),
+        const SingleActivator(LogicalKeyboardKey.digit3, alt: true): () =>
+            setState(() => _selectedIndex = 2),
+        const SingleActivator(LogicalKeyboardKey.digit4, alt: true): () =>
+            setState(() => _selectedIndex = 3),
+        const SingleActivator(LogicalKeyboardKey.digit5, alt: true): () =>
+            setState(() => _selectedIndex = 4),
+      },
+      child: Focus(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (isDesktopLayout(constraints.maxWidth)) {
+              return _buildDesktopShell(
+                context: context,
+                state: state,
+                activeShift: activeShift,
+                badgeCount: badgeCount,
+                isDark: isDark,
+                subtitle: subtitle,
+                extendedRail: constraints.maxWidth >= 1180,
+              );
+            }
+            return _buildMobileShell(
+              context: context,
+              state: state,
+              activeShift: activeShift,
+              badgeCount: badgeCount,
+              isDark: isDark,
+              subtitle: subtitle,
+            );
+          },
+        ),
+      ),
+    );
+  }
 
+  Widget _buildDesktopShell({
+    required BuildContext context,
+    required AppState state,
+    required dynamic activeShift,
+    required int badgeCount,
+    required bool isDark,
+    required String subtitle,
+    required bool extendedRail,
+  }) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        toolbarHeight: 60,
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.white30),
+              ),
+              child: const Text(
+                'خ',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'خير الشام',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white38),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: () => _showRateDialog(context, state),
+              icon: const Icon(Icons.currency_exchange, size: 16),
+              label: Text(
+                '1\$ = ${formatSyp(state.settings.exchangeRate.round(), currency: state.settings.currency)}',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white38),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: () => _showShiftDialog(context, state),
+              icon: const Icon(Icons.person_outline, size: 16),
+              label: Text(
+                activeShift == null ? 'فتح وردية' : 'الوردية: ${activeShift.workerName} ▾',
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: isDark ? 'الوضع النهاري' : 'الوضع الليلي',
+            onPressed: state.toggleTheme,
+            icon: Icon(isDark ? Icons.wb_sunny_outlined : Icons.nightlight_round),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Row(
+        children: [
+          NavigationRail(
+            extended: extendedRail,
+            minExtendedWidth: 200,
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
+            backgroundColor: theme.colorScheme.surface,
+            labelType: extendedRail ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+            destinations: [
+              const NavigationRailDestination(
+                icon: Icon(Icons.point_of_sale_outlined),
+                selectedIcon: Icon(Icons.point_of_sale),
+                label: Text('البيع السريع (Alt+1)'),
+              ),
+              const NavigationRailDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2),
+                label: Text('المواد والمخزون (Alt+2)'),
+              ),
+              NavigationRailDestination(
+                icon: Badge(
+                  isLabelVisible: badgeCount > 0,
+                  label: Text('$badgeCount'),
+                  child: const Icon(Icons.warning_amber_outlined),
+                ),
+                selectedIcon: Badge(
+                  isLabelVisible: badgeCount > 0,
+                  label: Text('$badgeCount'),
+                  child: const Icon(Icons.warning_amber),
+                ),
+                label: const Text('النواقص والجرد (Alt+3)'),
+              ),
+              const NavigationRailDestination(
+                icon: Icon(Icons.menu_book_outlined),
+                selectedIcon: Icon(Icons.menu_book),
+                label: Text('الديون (Alt+4)'),
+              ),
+              const NavigationRailDestination(
+                icon: Icon(Icons.bar_chart_outlined),
+                selectedIcon: Icon(Icons.bar_chart),
+                label: Text('التقارير والبيانات (Alt+5)'),
+              ),
+            ],
+          ),
+          const VerticalDivider(width: 1, thickness: 1),
+          Expanded(child: _buildActiveScreen()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileShell({
+    required BuildContext context,
+    required AppState state,
+    required dynamic activeShift,
+    required int badgeCount,
+    required bool isDark,
+    required String subtitle,
+  }) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('خير الشام', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text('نسخة أندرويد — بدون إنترنت', style: TextStyle(fontSize: 11, color: Colors.white70)),
+            const Text('خير الشام', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.white70)),
           ],
         ),
         actions: [
@@ -214,7 +413,7 @@ class _AppShellState extends State<AppShell> {
               ),
             ),
           ),
-          Expanded(child: bodyContent),
+          Expanded(child: _buildActiveScreen()),
         ],
       ),
       bottomNavigationBar: NavigationBar(

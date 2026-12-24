@@ -17,6 +17,25 @@ void main() {
       expect(isNewerRelease(currentBuild: 5, latestBuild: 4), isFalse);
       expect(isNewerRelease(currentBuild: 0, latestBuild: 0), isFalse);
     });
+
+    test('selects Windows zip mirror & asset on Windows vs APK on Android', () {
+      const assets = [
+        {
+          'name': 'khair-al-sham-android.apk',
+          'browser_download_url': 'https://example.com/app.apk',
+        },
+        {
+          'name': 'khair-al-sham-windows.zip',
+          'browser_download_url': 'https://example.com/win.zip',
+        },
+      ];
+
+      expect(resolvePlatformMirrorUrl(isWindows: true), directWindowsMirrorUrl);
+      expect(resolvePlatformMirrorUrl(isWindows: false), directApkMirrorUrl);
+
+      expect(selectPlatformAssetUrl(assets, isWindows: true), 'https://example.com/win.zip');
+      expect(selectPlatformAssetUrl(assets, isWindows: false), 'https://example.com/app.apk');
+    });
   });
 
   group('ArabicVoiceService error mapping', () {

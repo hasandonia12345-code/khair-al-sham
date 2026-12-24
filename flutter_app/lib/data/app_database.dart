@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../domain/backup_codec.dart';
 import '../models/models.dart';
@@ -147,8 +151,27 @@ class AppDatabase implements AppStore {
 
   final Database _db;
 
+  static bool _ffiInitialized = false;
+
   static Future<AppDatabase> open({String? dbPath}) async {
-    final targetPath = dbPath ?? p.join(await getDatabasesPath(), 'khair_al_sham.db');
+    final isDesktopOs = Platform.isWindows || Platform.isLinux;
+    if (isDesktopOs && !_ffiInitialized) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      _ffiInitialized = true;
+    }
+
+    String targetPath;
+    if (dbPath != null) {
+      targetPath = dbPath;
+    } else if (isDesktopOs) {
+      final supportDir = await getApplicationSupportDirectory();
+      await supportDir.create(recursive: true);
+      targetPath = p.join(supportDir.path, 'khair_al_sham.db');
+    } else {
+      targetPath = p.join(await getDatabasesPath(), 'khair_al_sham.db');
+    }
+
     final db = await openDatabase(
       targetPath,
       version: 1,

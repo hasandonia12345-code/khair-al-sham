@@ -510,6 +510,38 @@ class AppState extends ChangeNotifier {
     return bundle;
   }
 
+  ProductMergePlan previewProductsMergeFromJson(
+    String jsonText, {
+    bool overwriteStock = false,
+  }) {
+    final bundle = parseBackupJson(jsonText);
+    return planProductMerge(
+      existing: products,
+      incoming: bundle.products,
+      exchangeRate: settings.exchangeRate,
+      overwriteStock: overwriteStock,
+    );
+  }
+
+  Future<ProductMergePlan> mergeProductsFromJson(
+    String jsonText, {
+    bool overwriteStock = false,
+  }) async {
+    final plan = previewProductsMergeFromJson(
+      jsonText,
+      overwriteStock: overwriteStock,
+    );
+    for (final p in plan.toAdd) {
+      await db.saveProduct(p);
+    }
+    for (final p in plan.toUpdate) {
+      await db.saveProduct(p);
+    }
+    products = await db.listProducts();
+    notifyListeners();
+    return plan;
+  }
+
   Future<ImportResult> importProductsBatch(List<List<String>> rows) async {
     final result = importProductsFromRows(
       rows,

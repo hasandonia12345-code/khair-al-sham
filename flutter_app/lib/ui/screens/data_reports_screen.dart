@@ -126,6 +126,88 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
     }
   }
 
+
+  Future<void> _mergeProductsFromJson(AppState state) async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final text = utf8.decode(bytes, allowMalformed: true);
+
+      var overwriteStock = false;
+      final preview = state.previewProductsMergeFromJson(text, overwriteStock: false);
+
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            return AlertDialog(
+              title: const Text('دمج المواد من ملف JSON'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('ملف: ${picked.name}'),
+                  const SizedBox(height: 8),
+                  Text('• مواد جديدة ستُضاف: ${preview.toAdd.length}'),
+                  Text('• مواد موجودة ستُحدّث: ${preview.toUpdate.length}'),
+                  Text('• مواد بدون تغيير: ${preview.unchangedCount}'),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'لن يتم مسح أي فاتورة أو دين أو وردية على هذا الجهاز.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: overwriteStock,
+                    onChanged: (val) => setDlgState(() => overwriteStock = val ?? false),
+                    title: const Text(
+                      'تحديث كميات المخزون أيضاً من الملف',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    subtitle: const Text(
+                      'افتراضياً تُحفظ كميات مخزون هذا الجهاز كما هي.',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  child: const Text('تنفيذ الدمج'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (confirmed != true) return;
+
+      final result = await state.mergeProductsFromJson(
+        text,
+        overwriteStock: overwriteStock,
+      );
+      _showSnack(
+        'تم دمج المواد ✓ (أُضيف ${result.toAdd.length}، حُدّث ${result.toUpdate.length})',
+      );
+    } catch (e) {
+      _showSnack('تعذّر دمج المواد من الملف: $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _importJsonBackup(AppState state) async {
     setState(() => _busy = true);
     try {
@@ -478,6 +560,12 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                   onPressed: _busy ? null : () => _exportJsonBackup(state),
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('تصدير نسخة احتياطية (JSON)'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _mergeProductsFromJson(state),
+                  icon: const Icon(Icons.merge_type_outlined),
+                  label: const Text('دمج المواد فقط من ملف JSON (بدون مسح الفواتير)'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(

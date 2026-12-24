@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import '../models/models.dart';
+import '../services/usb_barcode_listener.dart';
+import 'arabic_search.dart';
+import 'pricing.dart';
 
 const String backupAppId = 'khair-al-sham';
 const int backupSchemaVersion = 4;
@@ -98,5 +101,130 @@ BackupBundle parseBackupJson(String jsonText) {
     shortages: readList('shortages').map(Shortage.fromJson).toList(),
     customers: readList('customers').map(Customer.fromJson).toList(),
     debtEntries: readList('debtEntries').map(DebtEntry.fromJson).toList(),
+  );
+}
+
+
+class ProductMergePlan {
+  const ProductMergePlan({
+    required this.toAdd,
+    required this.toUpdate,
+    required this.unchangedCount,
+    required this.totalIncoming,
+  });
+
+  final List<Product> toAdd;
+  final List<Product> toUpdate;
+  final int unchangedCount;
+  final int totalIncoming;
+}
+
+ProductMergePlan planProductMerge({
+  required List<Product> existing,
+  required List<Product> incoming,
+  required double exchangeRate,
+  bool overwriteStock = false,
+}) {
+  final byId = <String, Product>{};
+  final byBarcode = <String, Product>{};
+  final byName = <String, Product>{};
+
+  for (final p in existing) {
+    byId[p.id] = p;
+    final normBar = normalizeBarcodeInput(p.barcode);
+    if (normBar.isNotEmpty) {
+      byBarcode[normBar] = p;
+    }
+    final normName = normalizeArabic(p.name);
+    if (normName.isNotEmpty) {
+      byName[normName] = p;
+    }
+  }
+
+  final toAdd = <Product>[];
+  final toUpdate = <Product>[];
+  var unchangedCount = 0;
+  final now = DateTime.now().toIso8601String();
+
+  for (final raw in incoming) {
+    final cleanName = raw.name.trim();
+    if (cleanName.isEmpty) continue;
+
+    final cleanBarcode = normalizeBarcodeInput(raw.barcode);
+    final normName = normalizeArabic(cleanName);
+
+    final matched = byId[raw.id] ??
+        (cleanBarcode.isNotEmpty ? byBarcode[cleanBarcode] : null) ??
+        (normName.isNotEmpty ? byName[normName] : null);
+
+    final usd = getProductUsdPrice(raw, exchangeRate);
+    final syp = getProductSypPrice(raw, exchangeRate);
+
+    if (matched == null) {
+      final created = raw.copyWith(
+        name: cleanName,
+        barcode: cleanBarcode,
+        priceUsd: usd,
+        price: syp,
+        updatedAt: now,
+      );
+      toAdd.add(created);
+      byId[created.id] = created;
+      if (cleanBarcode.isNotEmpty) byBarcode[cleanBarcode] = created;
+      if (normName.isNotEmpty) byName[normName] = created;
+      continue;
+    }
+
+    final mergedBarcode =
+        cleanBarcode.isNotEmpty ? cleanBarcode : matched.barcode;
+    final mergedQty = overwriteStock ? raw.quantity : matched.quantity;
+    final mergedCost = raw.costPrice ?? matched.costPrice;
+    final mergedCategory =
+        raw.category.trim().isNotEmpty ? raw.category.trim() : matched.category;
+    final mergedUnit =
+        raw.unit.trim().isNotEmpty ? raw.unit.trim() : matched.unit;
+    final mergedExpiry =
+        raw.expiryDate.trim().isNotEmpty ? raw.expiryDate.trim() : matched.expiryDate;
+
+    final changed = matched.name != cleanName ||
+        matched.barcode != mergedBarcode ||
+        (matched.priceUsd - usd).abs() > 0.000001 ||
+        matched.price != syp ||
+        (matched.quantity - mergedQty).abs() > 0.0001 ||
+        (matched.minStock - raw.minStock).abs() > 0.0001 ||
+        matched.costPrice != mergedCost ||
+        matched.category != mergedCategory ||
+        matched.unit != mergedUnit ||
+        matched.expiryDate != mergedExpiry;
+
+    if (!changed) {
+      unchangedCount++;
+      continue;
+    }
+
+    final updated = matched.copyWith(
+      name: cleanName,
+      barcode: mergedBarcode,
+      priceUsd: usd,
+      price: syp,
+      quantity: mergedQty,
+      minStock: raw.minStock,
+      costPrice: mergedCost,
+      category: mergedCategory,
+      unit: mergedUnit,
+      expiryDate: mergedExpiry,
+      updatedAt: now,
+    );
+    toUpdate.add(updated);
+    byId[updated.id] = updated;
+    if (mergedBarcode.isNotEmpty) byBarcode[mergedBarcode] = updated;
+    if (normName.isNotEmpty) byName[normName] = updated;
+  }
+
+  return ProductMergePlan(
+    toAdd: toAdd,
+    toUpdate: toUpdate,
+    unchangedCount: unchangedCount,
+    totalIncoming: incoming.length,
   );
 }

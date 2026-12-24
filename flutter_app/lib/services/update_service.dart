@@ -5,11 +5,34 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'platform_capabilities.dart';
+
 const String githubReleasesLatestUrl =
     'https://api.github.com/repos/hasandonia12345-code/khair-al-sham/releases/latest';
 
 const String directApkMirrorUrl =
     'https://raw.githubusercontent.com/hasandonia12345-code/khair-al-sham/apk-latest/khair-al-sham-android.apk';
+
+const String directWindowsMirrorUrl =
+    'https://raw.githubusercontent.com/hasandonia12345-code/khair-al-sham/win-latest/khair-al-sham-windows.zip';
+
+String resolvePlatformMirrorUrl({required bool isWindows}) {
+  return isWindows ? directWindowsMirrorUrl : directApkMirrorUrl;
+}
+
+String selectPlatformAssetUrl(List<dynamic> assets, {required bool isWindows}) {
+  final targetExt = isWindows ? '.zip' : '.apk';
+  for (final item in assets) {
+    if (item is Map) {
+      final name = (item['name'] ?? '').toString().toLowerCase();
+      final url = (item['browser_download_url'] ?? '').toString();
+      if (name.endsWith(targetExt) && url.isNotEmpty) {
+        return url;
+      }
+    }
+  }
+  return '';
+}
 
 int parseBuildNumberFromTag(String tag) {
   final clean = tag.trim();
@@ -61,10 +84,14 @@ class AppUpdateService {
 
   Future<AppUpdateInfo> checkForUpdate() async {
     final current = await getCurrentPackageVersion();
+    final isWindows = PlatformCapabilities.current.isWindows;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final request = await client.getUrl(Uri.parse(githubReleasesLatestUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'khair-al-sham-android');
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        isWindows ? 'khair-al-sham-windows' : 'khair-al-sham-android',
+      );
       request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
 
       final response = await request.close().timeout(const Duration(seconds: 10));
@@ -81,18 +108,9 @@ class AppUpdateService {
       final notes = (jsonMap['body'] ?? '').toString().trim();
       final latestBuild = parseBuildNumberFromTag(tag);
 
-      var releaseApkUrl = '';
       final assets = (jsonMap['assets'] as List?) ?? const [];
-      for (final item in assets) {
-        if (item is Map) {
-          final name = (item['name'] ?? '').toString().toLowerCase();
-          final url = (item['browser_download_url'] ?? '').toString();
-          if (name.endsWith('.apk') && url.isNotEmpty) {
-            releaseApkUrl = url;
-            break;
-          }
-        }
-      }
+      final releaseAssetUrl = selectPlatformAssetUrl(assets, isWindows: isWindows);
+      final mirrorUrl = resolvePlatformMirrorUrl(isWindows: isWindows);
 
       final hasUpdate = isNewerRelease(
         currentBuild: current.buildNumber,
@@ -105,7 +123,7 @@ class AppUpdateService {
         latestTag: tag,
         latestBuild: latestBuild,
         hasUpdate: hasUpdate,
-        downloadUrl: releaseApkUrl.isNotEmpty ? releaseApkUrl : directApkMirrorUrl,
+        downloadUrl: releaseAssetUrl.isNotEmpty ? releaseAssetUrl : mirrorUrl,
         notes: notes,
       );
     } finally {
@@ -121,8 +139,8 @@ class AppUpdateService {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(Uri.parse(url));
-      request.headers.set(HttpHeaders.userAgentHeader, 'khair-al-sham-android');
-      final response = await request.close().timeout(const Duration(seconds: 20));
+      request.headers.set(HttpHeaders.userAgentHeader, 'khair-al-sham-updater');
+      final response = await request.close().timeout(const Duration(seconds: 25));
       if (response.statusCode != 200) {
         return false;
       }
@@ -152,22 +170,34 @@ class AppUpdateService {
     String downloadUrl, {
     void Function(double progress)? onProgress,
   }) async {
-    final tempDir = await getTemporaryDirectory();
-    final apkFile = File('${tempDir.path}/khair-al-sham-update.apk');
-    if (await apkFile.exists()) {
-      await apkFile.delete();
+    final isWindows = PlatformCapabilities.current.isWindows;
+    final mirrorUrl = resolvePlatformMirrorUrl(isWindows: isWindows);
+
+    Directory targetDir;
+    if (isWindows) {
+      targetDir = (await getDownloadsDirectory()) ?? await getTemporaryDirectory();
+    } else {
+      targetDir = await getTemporaryDirectory();
+    }
+
+    final fileName = isWindows
+        ? 'khair-al-sham-windows-update.zip'
+        : 'khair-al-sham-update.apk';
+    final targetFile = File('${targetDir.path}${Platform.pathSeparator}$fileName');
+    if (await targetFile.exists()) {
+      await targetFile.delete();
     }
 
     // Try direct raw.githubusercontent.com mirror first (works without VPN when release-assets is blocked)
     final urlsToTry = <String>[
-      directApkMirrorUrl,
-      if (downloadUrl.isNotEmpty && downloadUrl != directApkMirrorUrl) downloadUrl,
+      mirrorUrl,
+      if (downloadUrl.isNotEmpty && downloadUrl != mirrorUrl) downloadUrl,
     ];
 
     var downloaded = false;
     for (final url in urlsToTry) {
       onProgress?.call(0.0);
-      if (await _downloadToFile(url, apkFile, onProgress: onProgress)) {
+      if (await _downloadToFile(url, targetFile, onProgress: onProgress)) {
         downloaded = true;
         break;
       }
@@ -178,8 +208,13 @@ class AppUpdateService {
     }
 
     onProgress?.call(1.0);
+    if (isWindows) {
+      await OpenFilex.open(targetFile.path);
+      return null;
+    }
+
     final result = await OpenFilex.open(
-      apkFile.path,
+      targetFile.path,
       type: 'application/vnd.android.package-archive',
     );
     if (result.type != ResultType.done) {
