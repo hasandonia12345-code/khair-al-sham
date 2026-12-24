@@ -10,6 +10,22 @@ class AppTheme {
   static const Color darkCard = Color(0xFF20242E);
   static const Color darkAppBar = Color(0xFF171B24);
 
+  // Distinct harmonious accent colors for SYP price & worker name
+  static const Color lightPriceColor = Color(0xFF0F766E);
+  static const Color darkPriceColor = Color(0xFF34D399);
+  static const Color lightWorkerColor = Color(0xFFB45309);
+  static const Color darkWorkerColor = Color(0xFFFBBF24);
+
+  static Color priceColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? darkPriceColor : lightPriceColor;
+  }
+
+  static Color workerColor(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? darkWorkerColor : lightWorkerColor;
+  }
+
   static ThemeData light() {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: primaryEmerald,

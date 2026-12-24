@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/compact_snack.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
@@ -33,12 +34,7 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? Colors.red.shade700 : null,
-      ),
-    );
+    showCompactSnackBar(context, msg, isError: isError);
   }
 
   Future<void> _openQuickRestockDialog(AppState state, Product product) async {

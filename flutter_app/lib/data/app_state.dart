@@ -181,9 +181,9 @@ class AppState extends ChangeNotifier {
     return shift;
   }
 
-  Future<void> closeActiveShift() async {
+  Future<Shift?> closeActiveShift() async {
     final current = activeShift;
-    if (current == null) return;
+    if (current == null) return null;
     final completed = sales.where((s) => s.shiftId == current.id && !s.isVoided).toList();
     final total = completed.fold<int>(0, (sum, s) => sum + s.totalSyp);
     final closed = current.copyWith(
@@ -195,6 +195,44 @@ class AppState extends ChangeNotifier {
     await db.saveShift(closed);
     shifts = await db.listShifts();
     notifyListeners();
+    return closed;
+  }
+
+  ShiftDetailsReport getShiftDetails(String shiftId) {
+    final shift = shifts.firstWhere(
+      (s) => s.id == shiftId,
+      orElse: () => Shift(
+        id: shiftId,
+        workerName: 'غير معروف',
+        status: 'closed',
+        openedAt: DateTime.now().toIso8601String(),
+      ),
+    );
+    final shiftInvoices = sales.where((s) => s.shiftId == shiftId).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final active = shiftInvoices.where((s) => !s.isVoided).toList();
+    final voidedCount = shiftInvoices.length - active.length;
+    var cashSyp = 0;
+    var creditSyp = 0;
+    var totalSyp = 0;
+    for (final s in active) {
+      totalSyp += s.totalSyp;
+      if (s.paymentMethod == 'credit') {
+        creditSyp += s.debtAmountSyp;
+        cashSyp += s.paidSyp;
+      } else {
+        cashSyp += s.totalSyp;
+      }
+    }
+    return ShiftDetailsReport(
+      shift: shift,
+      invoices: shiftInvoices,
+      activeInvoiceCount: active.length,
+      voidedCount: voidedCount,
+      totalSalesSyp: totalSyp,
+      cashSyp: cashSyp,
+      creditSyp: creditSyp,
+    );
   }
 
   Future<Product> saveProductFromInput({
@@ -555,4 +593,24 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     return result;
   }
+}
+
+class ShiftDetailsReport {
+  const ShiftDetailsReport({
+    required this.shift,
+    required this.invoices,
+    required this.activeInvoiceCount,
+    required this.voidedCount,
+    required this.totalSalesSyp,
+    required this.cashSyp,
+    required this.creditSyp,
+  });
+
+  final Shift shift;
+  final List<Sale> invoices;
+  final int activeInvoiceCount;
+  final int voidedCount;
+  final int totalSalesSyp;
+  final int cashSyp;
+  final int creditSyp;
 }

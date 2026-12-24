@@ -8,6 +8,8 @@ import '../data/app_state.dart';
 import '../domain/pricing.dart';
 import '../services/platform_capabilities.dart';
 import '../services/voice_service.dart';
+import '../theme/app_theme.dart';
+import 'widgets/shift_details_dialog.dart';
 import 'screens/data_reports_screen.dart';
 import 'screens/debts_screen.dart';
 import 'screens/products_screen.dart';
@@ -57,9 +59,17 @@ class _AppShellState extends State<AppShell> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'الموظف: ${active.workerName}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    Row(
+                      children: [
+                        const Text('الموظف: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                        Text(
+                          active.workerName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.workerColor(ctx),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     Text('عدد الفواتير: ${summary.invoiceCount}'),
@@ -83,15 +93,40 @@ class _AppShellState extends State<AppShell> {
                 },
                 child: const Text('فتح الوردية'),
               )
-            else
+            else ...[
+              TextButton.icon(
+                onPressed: () async {
+                  final details = state.getShiftDetails(active.id);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (context.mounted) {
+                    await showShiftDetailsDialog(
+                      context,
+                      details: details,
+                      currency: state.settings.currency,
+                    );
+                  }
+                },
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text('الفواتير'),
+              ),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
                 onPressed: () async {
-                  await state.closeActiveShift();
+                  final closed = await state.closeActiveShift();
                   if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (closed != null && context.mounted) {
+                    final details = state.getShiftDetails(closed.id);
+                    await showShiftDetailsDialog(
+                      context,
+                      details: details,
+                      currency: state.settings.currency,
+                      title: 'تم إغلاق الوردية — تقرير المبيعات',
+                    );
+                  }
                 },
                 child: const Text('إنهاء الوردية'),
               ),
+            ],
           ],
         );
       },
@@ -279,10 +314,24 @@ class _AppShellState extends State<AppShell> {
               ),
               onPressed: () => _showShiftDialog(context, state),
               icon: const Icon(Icons.person_outline, size: 16),
-              label: Text(
-                activeShift == null ? 'فتح وردية' : 'الوردية: ${activeShift.workerName} ▾',
-                style: const TextStyle(fontSize: 13),
-              ),
+              label: activeShift == null
+                  ? const Text('فتح وردية', style: TextStyle(fontSize: 13))
+                  : Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'الوردية: '),
+                          TextSpan(
+                            text: activeShift.workerName,
+                            style: const TextStyle(
+                              color: AppTheme.darkWorkerColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const TextSpan(text: ' ▾'),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 13),
+                    ),
             ),
           ),
           IconButton(
@@ -373,10 +422,24 @@ class _AppShellState extends State<AppShell> {
               ),
               onPressed: () => _showShiftDialog(context, state),
               icon: const Icon(Icons.person_outline, size: 16),
-              label: Text(
-                activeShift == null ? 'فتح وردية' : 'الوردية: ${activeShift.workerName} ▾',
-                style: const TextStyle(fontSize: 12),
-              ),
+              label: activeShift == null
+                  ? const Text('فتح وردية', style: TextStyle(fontSize: 12))
+                  : Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'الوردية: '),
+                          TextSpan(
+                            text: activeShift.workerName,
+                            style: const TextStyle(
+                              color: AppTheme.darkWorkerColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const TextSpan(text: ' ▾'),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 12),
+                    ),
             ),
           ),
           IconButton(

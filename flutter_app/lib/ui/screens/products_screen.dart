@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../theme/app_theme.dart';
+import '../widgets/compact_snack.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -47,12 +49,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? Colors.red.shade700 : null,
-      ),
-    );
+    showCompactSnackBar(context, msg, isError: isError);
   }
 
   Future<void> _scanForSearch() async {
@@ -530,7 +527,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 Text(
                                   formatSyp(sypPrice, currency: state.settings.currency),
                                   style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: AppTheme.priceColor(context),
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -636,7 +633,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       Text(
                         formatSyp(sypPrice, currency: state.settings.currency),
                         style: TextStyle(
-                          color: theme.colorScheme.primary,
+                          color: AppTheme.priceColor(context),
                           fontWeight: FontWeight.bold,
                         ),
                       ),

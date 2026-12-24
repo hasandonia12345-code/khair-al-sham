@@ -4,6 +4,9 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../theme/app_theme.dart';
+import '../widgets/compact_snack.dart';
+import '../widgets/shift_details_dialog.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
@@ -50,12 +53,7 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? Colors.red.shade700 : null,
-      ),
-    );
+    showCompactSnackBar(context, msg, isError: isError);
   }
 
   Future<void> _checkForAppUpdate() async {
@@ -421,11 +419,66 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.person_outline),
-                      title: Text(w.workerName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      title: Text(w.workerName, style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.workerColor(context))),
                       subtitle: Text('${w.invoiceCount} فاتورة'),
                       trailing: Text(
                         formatSyp(w.totalSalesSyp),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.priceColor(context)),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'سجل الورديات وتفاصيل الفواتير',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                if (state.shifts.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text('لا توجد ورديات مسجلة بعد.', textAlign: TextAlign.center),
+                  )
+                else
+                  ...state.shifts.take(20).map((shift) {
+                    final details = state.getShiftDetails(shift.id);
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        shift.isOpen ? Icons.lock_open_outlined : Icons.lock_outline,
+                        color: shift.isOpen ? AppTheme.priceColor(context) : null,
+                      ),
+                      title: Text(
+                        shift.workerName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.workerColor(context),
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${shift.isOpen ? 'مفتوحة' : 'مغلقة'} • ${details.activeInvoiceCount} فاتورة',
+                      ),
+                      trailing: Text(
+                        formatSyp(details.totalSalesSyp, currency: state.settings.currency),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.priceColor(context),
+                        ),
+                      ),
+                      onTap: () => showShiftDetailsDialog(
+                        context,
+                        details: details,
+                        currency: state.settings.currency,
                       ),
                     );
                   }),

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../theme/app_theme.dart';
+import '../widgets/compact_snack.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -63,12 +65,7 @@ class _SalesScreenState extends State<SalesScreen> {
 
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        backgroundColor: isError ? Colors.red.shade700 : null,
-      ),
-    );
+    showCompactSnackBar(context, msg, isError: isError);
   }
 
   void _addProductToCart(AppState state, Product product) {
@@ -482,7 +479,7 @@ class _SalesScreenState extends State<SalesScreen> {
       children: [
         // Right Pane (~58% in RTL): Search + Quick Filters + Dense Product Grid
         Expanded(
-          flex: 58,
+          flex: 67,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 4, 12, 12),
             child: Column(
@@ -608,7 +605,7 @@ class _SalesScreenState extends State<SalesScreen> {
                                             child: Text(
                                               formatSyp(syp, currency: state.settings.currency),
                                               style: TextStyle(
-                                                color: theme.colorScheme.primary,
+                                                color: AppTheme.priceColor(context),
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 13,
                                               ),
@@ -640,7 +637,7 @@ class _SalesScreenState extends State<SalesScreen> {
         const VerticalDivider(width: 1, thickness: 1),
         // Left Pane (~42% in RTL): Live Invoice Cart & Checkout
         Expanded(
-          flex: 42,
+          flex: 33,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
             child: Card(
@@ -811,7 +808,7 @@ class _SalesScreenState extends State<SalesScreen> {
                                 style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w800,
-                                  color: theme.colorScheme.primary,
+                                  color: AppTheme.priceColor(context),
                                 ),
                               ),
                             ],
