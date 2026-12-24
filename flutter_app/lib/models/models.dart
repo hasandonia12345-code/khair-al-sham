@@ -206,6 +206,9 @@ class Shift {
     this.closedAt,
     this.totalSalesSyp = 0,
     this.invoiceCount = 0,
+    this.expectedCashSyp,
+    this.countedCashSyp,
+    this.cashDiffSyp,
   });
 
   final String id;
@@ -215,6 +218,9 @@ class Shift {
   final String? closedAt;
   final int totalSalesSyp;
   final int invoiceCount;
+  final int? expectedCashSyp;
+  final int? countedCashSyp;
+  final int? cashDiffSyp;
 
   bool get isOpen => status == 'open';
 
@@ -226,6 +232,9 @@ class Shift {
     String? closedAt,
     int? totalSalesSyp,
     int? invoiceCount,
+    int? expectedCashSyp,
+    int? countedCashSyp,
+    int? cashDiffSyp,
   }) {
     return Shift(
       id: id ?? this.id,
@@ -235,6 +244,9 @@ class Shift {
       closedAt: closedAt ?? this.closedAt,
       totalSalesSyp: totalSalesSyp ?? this.totalSalesSyp,
       invoiceCount: invoiceCount ?? this.invoiceCount,
+      expectedCashSyp: expectedCashSyp ?? this.expectedCashSyp,
+      countedCashSyp: countedCashSyp ?? this.countedCashSyp,
+      cashDiffSyp: cashDiffSyp ?? this.cashDiffSyp,
     );
   }
 
@@ -246,6 +258,9 @@ class Shift {
         'closedAt': closedAt,
         'totalSalesSyp': totalSalesSyp,
         'invoiceCount': invoiceCount,
+        if (expectedCashSyp != null) 'expectedCashSyp': expectedCashSyp,
+        if (countedCashSyp != null) 'countedCashSyp': countedCashSyp,
+        if (cashDiffSyp != null) 'cashDiffSyp': cashDiffSyp,
       };
 
   factory Shift.fromJson(Map<String, dynamic> json) {
@@ -258,6 +273,9 @@ class Shift {
       closedAt: json['closedAt']?.toString(),
       totalSalesSyp: _toInt(json['totalSalesSyp']),
       invoiceCount: _toInt(json['invoiceCount']),
+      expectedCashSyp: _toNullableInt(json['expectedCashSyp']),
+      countedCashSyp: _toNullableInt(json['countedCashSyp']),
+      cashDiffSyp: _toNullableInt(json['cashDiffSyp']),
     );
   }
 
@@ -269,6 +287,9 @@ class Shift {
         'closed_at': closedAt,
         'total_sales_syp': totalSalesSyp,
         'invoice_count': invoiceCount,
+        'expected_cash_syp': expectedCashSyp,
+        'counted_cash_syp': countedCashSyp,
+        'cash_diff_syp': cashDiffSyp,
       };
 
   factory Shift.fromDbMap(Map<String, Object?> map) {
@@ -281,6 +302,9 @@ class Shift {
       closedAt: map['closed_at']?.toString(),
       totalSalesSyp: _toInt(map['total_sales_syp']),
       invoiceCount: _toInt(map['invoice_count']),
+      expectedCashSyp: _toNullableInt(map['expected_cash_syp']),
+      countedCashSyp: _toNullableInt(map['counted_cash_syp']),
+      cashDiffSyp: _toNullableInt(map['cash_diff_syp']),
     );
   }
 }

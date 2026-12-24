@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -13,6 +16,10 @@ import 'app_database.dart';
 const _uuid = Uuid();
 const _themePrefKey = 'khair_al_sham_theme';
 const _mutePrefKey = 'khair_al_sham_pos_muted';
+const _autoBackupEnabledKey = 'khair_al_sham_auto_backup_enabled';
+const _autoBackupDirKey = 'khair_al_sham_auto_backup_dir';
+const _lastAutoBackupDateKey = 'khair_al_sham_last_auto_backup_date';
+const _lastAutoBackupPathKey = 'khair_al_sham_last_auto_backup_path';
 
 class AppState extends ChangeNotifier {
   AppState({required this.db});
@@ -30,6 +37,12 @@ class AppState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.light;
   bool isPosMuted = false;
   bool isReady = false;
+
+  bool autoBackupEnabled = false;
+  String? autoBackupDir;
+  String? lastAutoBackupDate;
+  String? lastAutoBackupPath;
+  String? lastAutoBackupError;
 
   Shift? get activeShift {
     for (final s in shifts) {
@@ -137,9 +150,17 @@ class AppState extends ChangeNotifier {
     final savedTheme = prefs.getString(_themePrefKey);
     themeMode = savedTheme == 'dark' ? ThemeMode.dark : ThemeMode.light;
     isPosMuted = prefs.getBool(_mutePrefKey) ?? false;
+    autoBackupEnabled = prefs.getBool(_autoBackupEnabledKey) ?? false;
+    final savedDir = prefs.getString(_autoBackupDirKey)?.trim();
+    autoBackupDir = (savedDir == null || savedDir.isEmpty) ? null : savedDir;
+    lastAutoBackupDate = prefs.getString(_lastAutoBackupDateKey);
+    lastAutoBackupPath = prefs.getString(_lastAutoBackupPathKey);
     await reloadAll();
     isReady = true;
     notifyListeners();
+    if (autoBackupEnabled && autoBackupDir != null) {
+      await runDailyAutoBackup();
+    }
   }
 
   Future<void> reloadAll() async {
@@ -204,21 +225,138 @@ class AppState extends ChangeNotifier {
     return shift;
   }
 
-  Future<Shift?> closeActiveShift() async {
+  Future<Shift?> closeActiveShift({int? countedCashSyp}) async {
     final current = activeShift;
     if (current == null) return null;
     final completed = sales.where((s) => s.shiftId == current.id && !s.isVoided).toList();
-    final total = completed.fold<int>(0, (sum, s) => sum + s.totalSyp);
+    var total = 0;
+    var expectedCash = 0;
+    for (final s in completed) {
+      total += s.totalSyp;
+      if (s.paymentMethod == 'credit') {
+        expectedCash += s.paidSyp;
+      } else {
+        expectedCash += s.totalSyp;
+      }
+    }
+    final cashDiff = countedCashSyp != null ? (countedCashSyp - expectedCash) : null;
     final closed = current.copyWith(
       status: 'closed',
       closedAt: DateTime.now().toIso8601String(),
       totalSalesSyp: total,
       invoiceCount: completed.length,
+      expectedCashSyp: expectedCash,
+      countedCashSyp: countedCashSyp,
+      cashDiffSyp: cashDiff,
     );
     await db.saveShift(closed);
     shifts = await db.listShifts();
     notifyListeners();
+    if (autoBackupEnabled && autoBackupDir != null) {
+      await runDailyAutoBackup(force: true);
+    }
     return closed;
+  }
+
+  Future<void> configureAutoBackup({
+    bool? enabled,
+    String? directoryPath,
+    bool clearDirectory = false,
+  }) async {
+    if (enabled != null) autoBackupEnabled = enabled;
+    if (clearDirectory) {
+      autoBackupDir = null;
+      autoBackupEnabled = false;
+    } else if (directoryPath != null) {
+      final clean = directoryPath.trim();
+      autoBackupDir = clean.isEmpty ? null : clean;
+    }
+    lastAutoBackupError = null;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_autoBackupEnabledKey, autoBackupEnabled);
+      if (autoBackupDir == null) {
+        await prefs.remove(_autoBackupDirKey);
+      } else {
+        await prefs.setString(_autoBackupDirKey, autoBackupDir!);
+      }
+    } catch (_) {
+      // Ignore in headless unit tests
+    }
+  }
+
+  String _formatDateOnly(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<AutoBackupResult> runDailyAutoBackup({
+    bool force = false,
+    DateTime? now,
+  }) async {
+    final dirPath = autoBackupDir?.trim();
+    if (dirPath == null || dirPath.isEmpty) {
+      return const AutoBackupResult(
+        status: AutoBackupStatus.skipped,
+        message: 'لم يتم تحديد مجلد للنسخ الاحتياطي التلقائي.',
+      );
+    }
+    if (!force && !autoBackupEnabled) {
+      return const AutoBackupResult(
+        status: AutoBackupStatus.skipped,
+        message: 'النسخ الاحتياطي التلقائي متوقف.',
+      );
+    }
+    final today = _formatDateOnly(now ?? DateTime.now());
+    if (!force && lastAutoBackupDate == today) {
+      return AutoBackupResult(
+        status: AutoBackupStatus.alreadyDone,
+        filePath: lastAutoBackupPath,
+        message: 'تم أخذ نسخة احتياطية لهذا اليوم مسبقاً.',
+      );
+    }
+    try {
+      final dir = Directory(dirPath);
+      if (!await dir.exists()) {
+        const err = 'المجلد أو الفلاشة غير متصلة حالياً — تأكد من التوصيل.';
+        lastAutoBackupError = err;
+        notifyListeners();
+        return const AutoBackupResult(
+          status: AutoBackupStatus.failed,
+          message: err,
+        );
+      }
+      final filePath = p.join(dir.path, 'khair-al-sham-auto-$today.json');
+      final file = File(filePath);
+      await file.writeAsString(exportBackupJson(), flush: true);
+      lastAutoBackupDate = today;
+      lastAutoBackupPath = filePath;
+      lastAutoBackupError = null;
+      notifyListeners();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_lastAutoBackupDateKey, today);
+        await prefs.setString(_lastAutoBackupPathKey, filePath);
+      } catch (_) {
+        // Ignore in headless unit tests
+      }
+      return AutoBackupResult(
+        status: AutoBackupStatus.success,
+        filePath: filePath,
+        message: 'تم حفظ النسخة الاحتياطية اليومية بنجاح.',
+      );
+    } catch (e) {
+      final err = 'تعذر حفظ النسخة الاحتياطية التلقائية: $e';
+      lastAutoBackupError = err;
+      notifyListeners();
+      return AutoBackupResult(
+        status: AutoBackupStatus.failed,
+        message: err,
+      );
+    }
   }
 
   ShiftDetailsReport getShiftDetails(String shiftId) {
@@ -636,4 +774,20 @@ class ShiftDetailsReport {
   final int totalSalesSyp;
   final int cashSyp;
   final int creditSyp;
+}
+
+enum AutoBackupStatus { success, alreadyDone, skipped, failed }
+
+class AutoBackupResult {
+  const AutoBackupResult({
+    required this.status,
+    required this.message,
+    this.filePath,
+  });
+
+  final AutoBackupStatus status;
+  final String message;
+  final String? filePath;
+
+  bool get isSuccess => status == AutoBackupStatus.success;
 }

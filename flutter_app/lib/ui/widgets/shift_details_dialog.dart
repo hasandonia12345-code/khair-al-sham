@@ -21,6 +21,8 @@ Future<void> showShiftDetailsDialog(
   required ShiftDetailsReport details,
   required String currency,
   String? title,
+  String? autoBackupNotice,
+  bool autoBackupIsError = false,
 }) async {
   final shift = details.shift;
   final workerClr = AppTheme.workerColor(context);
@@ -95,9 +97,60 @@ Future<void> showShiftDetailsDialog(
                         valueColor: priceClr,
                         bold: true,
                       ),
+                      if (shift.countedCashSyp != null) ...[
+                        const Divider(height: 14),
+                        _row(
+                          'النقدي المتوقع في الصندوق',
+                          formatSyp(shift.expectedCashSyp ?? details.cashSyp, currency: currency),
+                        ),
+                        _row(
+                          'المبلغ الفعلي في الدرج',
+                          formatSyp(shift.countedCashSyp!, currency: currency),
+                        ),
+                        Builder(
+                          builder: (_) {
+                            final diff = shift.cashDiffSyp ??
+                                (shift.countedCashSyp! - (shift.expectedCashSyp ?? details.cashSyp));
+                            final diffLabel = diff == 0
+                                ? 'مطابق تماماً ✓'
+                                : diff > 0
+                                    ? 'زيادة +${formatSyp(diff, currency: currency)}'
+                                    : 'عجز -${formatSyp(diff.abs(), currency: currency)}';
+                            final diffColor = diff == 0
+                                ? Colors.green.shade700
+                                : diff > 0
+                                    ? Colors.teal.shade700
+                                    : Colors.red.shade700;
+                            return _row(
+                              'جرد الصندوق',
+                              diffLabel,
+                              valueColor: diffColor,
+                              bold: true,
+                            );
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                if (autoBackupNotice != null && autoBackupNotice.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: (autoBackupIsError ? Colors.orange : Colors.green).withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      autoBackupNotice,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: autoBackupIsError ? Colors.orange.shade800 : Colors.green.shade800,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
                   'تفاصيل الفواتير (${details.invoices.length})',

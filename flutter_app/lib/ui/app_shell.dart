@@ -79,95 +79,185 @@ class _AppShellState extends State<AppShell> {
     final active = state.activeShift;
     final summary = state.getActiveShiftSummary();
     final controller = TextEditingController();
+    final countedCashCtrl = TextEditingController();
 
     await showDialog<void>(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          title: Text(active == null ? 'فتح وردية جديدة' : 'ملخص الوردية الحالية'),
-          content: active == null
-              ? TextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'اسم الموظف',
-                    hintText: 'مثال: أحمد',
-                    border: OutlineInputBorder(),
-                  ),
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Text('الموظف: ', style: TextStyle(fontWeight: FontWeight.bold)),
-                        Text(
-                          active.workerName,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.workerColor(ctx),
+        return StatefulBuilder(
+          builder: (dCtx, setDState) {
+            final parsedCounted = parseNumber(countedCashCtrl.text)?.round();
+            final liveDiff = parsedCounted != null ? (parsedCounted - summary.cashSyp) : null;
+
+            return AlertDialog(
+              title: Text(active == null ? 'فتح وردية جديدة' : 'ملخص وجرد الوردية الحالية'),
+              content: active == null
+                  ? TextField(
+                      controller: controller,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم الموظف',
+                        hintText: 'مثال: أحمد',
+                        border: OutlineInputBorder(),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Text('الموظف: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                              Text(
+                                active.workerName,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.workerColor(dCtx),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Text('عدد الفواتير: ${summary.invoiceCount}'),
+                          Text('إجمالي المبيعات: ${formatSyp(summary.totalSyp, currency: state.settings.currency)}'),
+                          Text(
+                            'النقدي المتوقع في الصندوق: ${formatSyp(summary.cashSyp, currency: state.settings.currency)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.priceColor(dCtx),
+                            ),
+                          ),
+                          Text('آجل (دين): ${formatSyp(summary.creditSyp, currency: state.settings.currency)}'),
+                          const Divider(height: 20),
+                          const Text(
+                            'جرد الصندوق عند الإغلاق (اختياري)',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: countedCashCtrl,
+                                  keyboardType: TextInputType.number,
+                                  onChanged: (_) => setDState(() {}),
+                                  decoration: InputDecoration(
+                                    labelText: 'المبلغ الفعلي في الدرج (${state.settings.currency})',
+                                    hintText: '${summary.cashSyp}',
+                                    border: const OutlineInputBorder(),
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              TextButton(
+                                onPressed: () {
+                                  countedCashCtrl.text = summary.cashSyp.toString();
+                                  setDState(() {});
+                                },
+                                child: const Text('مطابق'),
+                              ),
+                            ],
+                          ),
+                          if (liveDiff != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: liveDiff == 0
+                                    ? Colors.green.withValues(alpha: 0.14)
+                                    : liveDiff > 0
+                                        ? Colors.teal.withValues(alpha: 0.14)
+                                        : Colors.red.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                liveDiff == 0
+                                    ? 'الصندوق مطابق تماماً ✓'
+                                    : liveDiff > 0
+                                        ? 'زيادة في الصندوق: +${formatSyp(liveDiff, currency: state.settings.currency)}'
+                                        : 'عجز في الصندوق: -${formatSyp(liveDiff.abs(), currency: state.settings.currency)}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: liveDiff == 0
+                                      ? Colors.green.shade700
+                                      : liveDiff > 0
+                                          ? Colors.teal.shade700
+                                          : Colors.red.shade700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Text('عدد الفواتير: ${summary.invoiceCount}'),
-                    Text('إجمالي المبيعات: ${formatSyp(summary.totalSyp)}'),
-                    Text('نقدي: ${formatSyp(summary.cashSyp)}'),
-                    Text('آجل (دين): ${formatSyp(summary.creditSyp)}'),
-                  ],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dCtx).pop(),
+                  child: const Text('إغلاق النافذة'),
                 ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إغلاق النافذة'),
-            ),
-            if (active == null)
-              FilledButton(
-                onPressed: () async {
-                  final name = controller.text.trim();
-                  if (name.isEmpty) return;
-                  await state.openShift(name);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                },
-                child: const Text('فتح الوردية'),
-              )
-            else ...[
-              TextButton.icon(
-                onPressed: () async {
-                  final details = state.getShiftDetails(active.id);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (context.mounted) {
-                    await showShiftDetailsDialog(
-                      context,
-                      details: details,
-                      currency: state.settings.currency,
-                    );
-                  }
-                },
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: const Text('الفواتير'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
-                onPressed: () async {
-                  final closed = await state.closeActiveShift();
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (closed != null && context.mounted) {
-                    final details = state.getShiftDetails(closed.id);
-                    await showShiftDetailsDialog(
-                      context,
-                      details: details,
-                      currency: state.settings.currency,
-                      title: 'تم إغلاق الوردية — تقرير المبيعات',
-                    );
-                  }
-                },
-                child: const Text('إنهاء الوردية'),
-              ),
-            ],
-          ],
+                if (active == null)
+                  FilledButton(
+                    onPressed: () async {
+                      final name = controller.text.trim();
+                      if (name.isEmpty) return;
+                      await state.openShift(name);
+                      if (dCtx.mounted) Navigator.of(dCtx).pop();
+                    },
+                    child: const Text('فتح الوردية'),
+                  )
+                else ...[
+                  TextButton.icon(
+                    onPressed: () async {
+                      final details = state.getShiftDetails(active.id);
+                      if (dCtx.mounted) Navigator.of(dCtx).pop();
+                      if (context.mounted) {
+                        await showShiftDetailsDialog(
+                          context,
+                          details: details,
+                          currency: state.settings.currency,
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: const Text('الفواتير'),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                    onPressed: () async {
+                      final counted = parseNumber(countedCashCtrl.text)?.round();
+                      final closed = await state.closeActiveShift(countedCashSyp: counted);
+                      String? backupNotice;
+                      var backupIsError = false;
+                      if (state.autoBackupEnabled && state.autoBackupDir != null) {
+                        if (state.lastAutoBackupError != null) {
+                          backupNotice = 'تنبيه النسخ الاحتياطي: ${state.lastAutoBackupError}';
+                          backupIsError = true;
+                        } else if (state.lastAutoBackupPath != null) {
+                          backupNotice = 'تم تحديث النسخة الاحتياطية اليومية تلقائياً ✓';
+                        }
+                      }
+                      if (dCtx.mounted) Navigator.of(dCtx).pop();
+                      if (closed != null && context.mounted) {
+                        final details = state.getShiftDetails(closed.id);
+                        await showShiftDetailsDialog(
+                          context,
+                          details: details,
+                          currency: state.settings.currency,
+                          title: 'تم إغلاق الوردية — تقرير المبيعات',
+                          autoBackupNotice: backupNotice,
+                          autoBackupIsError: backupIsError,
+                        );
+                      }
+                    },
+                    child: const Text('إنهاء الوردية'),
+                  ),
+                ],
+              ],
+            );
+          },
         );
       },
     );

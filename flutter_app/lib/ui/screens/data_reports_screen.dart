@@ -465,8 +465,19 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                           color: AppTheme.workerColor(context),
                         ),
                       ),
-                      subtitle: Text(
-                        '${shift.isOpen ? 'مفتوحة' : 'مغلقة'} • ${details.activeInvoiceCount} فاتورة',
+                      subtitle: Builder(
+                        builder: (_) {
+                          final base =
+                              '${shift.isOpen ? 'مفتوحة' : 'مغلقة'} • ${details.activeInvoiceCount} فاتورة';
+                          if (shift.countedCashSyp == null) return Text(base);
+                          final diff = shift.cashDiffSyp ?? 0;
+                          final tag = diff == 0
+                              ? 'مطابق ✓'
+                              : diff > 0
+                                  ? 'زيادة +${formatSyp(diff, currency: state.settings.currency)}'
+                                  : 'عجز -${formatSyp(diff.abs(), currency: state.settings.currency)}';
+                          return Text('$base • $tag');
+                        },
                       ),
                       trailing: Text(
                         formatSyp(details.totalSalesSyp, currency: state.settings.currency),
@@ -586,6 +597,103 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                           ),
                       ],
                     ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.usb_outlined, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'النسخ الاحتياطي التلقائي اليومي (فلاشة USB أو مجلد)',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'يحفظ نسخة JSON يومية تلقائياً عند فتح البرنامج وعند إغلاق كل وردية في المجلد أو الفلاشة التي تختارها.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تفعيل النسخ الاحتياطي التلقائي اليومي'),
+                  subtitle: Text(
+                    state.autoBackupDir ?? 'لم يتم اختيار مجلد أو فلاشة بعد',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  value: state.autoBackupEnabled,
+                  onChanged: state.autoBackupDir == null
+                      ? null
+                      : (v) async {
+                          await state.configureAutoBackup(enabled: v);
+                          if (v) {
+                            final res = await state.runDailyAutoBackup(force: true);
+                            _showSnack(res.message, isError: res.status == AutoBackupStatus.failed);
+                          }
+                        },
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final selectedDir = await FilePicker.platform.getDirectoryPath(
+                                dialogTitle: 'اختر مجلد أو فلاشة USB للنسخ الاحتياطي التلقائي',
+                              );
+                              if (selectedDir == null || selectedDir.trim().isEmpty) return;
+                              await state.configureAutoBackup(
+                                enabled: true,
+                                directoryPath: selectedDir,
+                              );
+                              final res = await state.runDailyAutoBackup(force: true);
+                              _showSnack(res.message, isError: res.status == AutoBackupStatus.failed);
+                            },
+                      icon: const Icon(Icons.folder_open_outlined, size: 18),
+                      label: const Text('اختيار مجلد / فلاشة USB'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: (_busy || state.autoBackupDir == null)
+                          ? null
+                          : () async {
+                              final res = await state.runDailyAutoBackup(force: true);
+                              _showSnack(res.message, isError: res.status == AutoBackupStatus.failed);
+                            },
+                      icon: const Icon(Icons.backup_outlined, size: 18),
+                      label: const Text('نسخ احتياطي الآن'),
+                    ),
+                  ],
+                ),
+                if (state.lastAutoBackupDate != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'آخر نسخة تلقائية: ${state.lastAutoBackupDate}${state.lastAutoBackupPath != null ? ' — ${state.lastAutoBackupPath}' : ''}',
+                    style: TextStyle(fontSize: 12, color: Colors.green.shade700, fontWeight: FontWeight.w600),
+                  ),
+                ],
+                if (state.lastAutoBackupError != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    state.lastAutoBackupError!,
+                    style: TextStyle(fontSize: 12, color: Colors.orange.shade800, fontWeight: FontWeight.w600),
                   ),
                 ],
               ],

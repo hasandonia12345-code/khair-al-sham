@@ -173,8 +173,9 @@ class AppDatabase implements AppStore {
 
     final db = await openDatabase(
       targetPath,
-      version: 1,
+      version: 2,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     return AppDatabase._(db);
   }
@@ -182,9 +183,25 @@ class AppDatabase implements AppStore {
   static Future<AppDatabase> openInMemory(DatabaseFactory factory) async {
     final db = await factory.openDatabase(
       inMemoryDatabasePath,
-      options: OpenDatabaseOptions(version: 1, onCreate: _onCreate),
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
+      ),
     );
     return AppDatabase._(db);
+  }
+
+  static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      for (final col in ['expected_cash_syp', 'counted_cash_syp', 'cash_diff_syp']) {
+        try {
+          await db.execute('ALTER TABLE shifts ADD COLUMN $col INTEGER');
+        } catch (_) {
+          // Column may already exist on migrated databases
+        }
+      }
+    }
   }
 
   static Future<void> _onCreate(Database db, int version) async {
@@ -220,7 +237,10 @@ class AppDatabase implements AppStore {
         opened_at TEXT NOT NULL,
         closed_at TEXT,
         total_sales_syp INTEGER NOT NULL,
-        invoice_count INTEGER NOT NULL
+        invoice_count INTEGER NOT NULL,
+        expected_cash_syp INTEGER,
+        counted_cash_syp INTEGER,
+        cash_diff_syp INTEGER
       )
     ''');
     await db.execute('''
