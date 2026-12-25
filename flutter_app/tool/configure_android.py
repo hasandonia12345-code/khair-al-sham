@@ -219,7 +219,82 @@ def configure_icons() -> None:
     print("Configured Android launcher icons successfully.")
 
 
+
+
+MAIN_ACTIVITY_KOTLIN = """{package_line}
+
+import android.media.AudioManager
+import android.media.ToneGenerator
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {{
+    private var toneGenerator: ToneGenerator? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.khairalsham.khair_al_sham/pos_sound"
+        ).setMethodCallHandler {{ call, result ->
+            if (call.method == "playTone") {{
+                val kind = call.argument<String>("kind") ?: "addItem"
+                playPosTone(kind)
+                result.success(null)
+            }} else {{
+                result.notImplemented()
+            }}
+        }}
+    }}
+
+    private fun playPosTone(kind: String) {{
+        try {{
+            if (toneGenerator == null) {{
+                toneGenerator = ToneGenerator(AudioManager.STREAM_MUSIC, 85)
+            }}
+            if (kind == "checkout") {{
+                toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 180)
+            }} else {{
+                toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 80)
+            }}
+        }} catch (_: Exception) {{
+            // Ignore audio hardware initialization failures
+        }}
+    }}
+
+    override fun onDestroy() {{
+        toneGenerator?.release()
+        toneGenerator = null
+        super.onDestroy()
+    }}
+}}
+"""
+
+
+def configure_pos_sound_channel() -> None:
+    matches = list(APP_DIR.rglob("MainActivity.kt"))
+    if not matches:
+        print("WARN: MainActivity.kt not found; skipping Android POS sound channel setup.")
+        return
+
+    activity_path = matches[0]
+    original = activity_path.read_text(encoding="utf-8")
+    package_line = "package com.khairalsham.khair_al_sham"
+    for line in original.splitlines():
+        if line.strip().startswith("package "):
+            package_line = line.strip()
+            break
+
+    activity_path.write_text(
+        MAIN_ACTIVITY_KOTLIN.format(package_line=package_line),
+        encoding="utf-8",
+    )
+    print(f"Configured Android POS ToneGenerator channel in {activity_path}.")
+
+
 if __name__ == "__main__":
     configure_manifest()
     configure_proguard_and_gradle()
+    configure_pos_sound_channel()
     configure_icons()

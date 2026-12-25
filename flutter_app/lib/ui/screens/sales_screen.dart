@@ -12,6 +12,7 @@ import '../../domain/pricing.dart';
 import '../../domain/sales_logic.dart';
 import '../../models/models.dart';
 import '../../services/platform_capabilities.dart';
+import '../../services/pos_sound_service.dart';
 import '../../services/usb_barcode_listener.dart';
 import '../../services/voice_service.dart';
 import '../widgets/barcode_scanner_sheet.dart';
@@ -112,10 +113,20 @@ class _SalesScreenState extends State<SalesScreen> {
     super.dispose();
   }
 
-  void _triggerPosFeedback(AppState state) {
+  void _triggerPosFeedback(
+    AppState state, {
+    PosSoundKind kind = PosSoundKind.addItem,
+  }) {
     if (state.isPosMuted) return;
     HapticFeedback.lightImpact();
-    SystemSound.play(SystemSoundType.click);
+    unawaited(PosSoundService.play(kind));
+  }
+
+  Future<void> _handleTogglePosMute(AppState state) async {
+    await state.togglePosMute();
+    if (!state.isPosMuted) {
+      unawaited(PosSoundService.play(PosSoundKind.addItem));
+    }
   }
 
   void _showSnack(String msg, {bool isError = false}) {
@@ -441,7 +452,7 @@ class _SalesScreenState extends State<SalesScreen> {
         customerName: customerName,
         customTotalSyp: customTotal,
       );
-      _triggerPosFeedback(state);
+      _triggerPosFeedback(state, kind: PosSoundKind.checkout);
       setState(() {
         _cart = const [];
         _paidController.clear();
@@ -672,7 +683,7 @@ class _SalesScreenState extends State<SalesScreen> {
                         const SizedBox(width: 4),
                         IconButton(
                           tooltip: state.isPosMuted ? 'تشغيل صوت الكاشير' : 'كتم صوت الكاشير',
-                          onPressed: state.togglePosMute,
+                          onPressed: () => _handleTogglePosMute(state),
                           icon: Icon(state.isPosMuted ? Icons.volume_off : Icons.volume_up),
                         ),
                       ],
@@ -1193,7 +1204,7 @@ class _SalesScreenState extends State<SalesScreen> {
                     const SizedBox(width: 6),
                     IconButton(
                       tooltip: state.isPosMuted ? 'تشغيل صوت الكاشير' : 'كتم صوت الكاشير',
-                      onPressed: state.togglePosMute,
+                      onPressed: () => _handleTogglePosMute(state),
                       icon: Icon(state.isPosMuted ? Icons.volume_off : Icons.volume_up),
                     ),
                   ],
