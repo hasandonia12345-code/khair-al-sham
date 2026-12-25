@@ -366,8 +366,10 @@ class _AppShellState extends State<AppShell> {
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white38),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                backgroundColor: Colors.white.withValues(alpha: 0.10),
+                side: const BorderSide(color: Colors.white24),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 13),
               ),
               onPressed: () => _showRateDialog(context, state),
               icon: const Icon(Icons.currency_exchange, size: 16),
@@ -382,8 +384,10 @@ class _AppShellState extends State<AppShell> {
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white38),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                backgroundColor: Colors.white.withValues(alpha: 0.10),
+                side: const BorderSide(color: Colors.white24),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 13),
               ),
               onPressed: () => _showShiftDialog(context, state),
               icon: const Icon(Icons.person_outline, size: 16),

@@ -641,10 +641,10 @@ class _SalesScreenState extends State<SalesScreen> {
                         )
                       : GridView.builder(
                           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 210,
-                            mainAxisExtent: 102,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
+                            maxCrossAxisExtent: 215,
+                            mainAxisExtent: 118,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
                           ),
                           itemCount: catalog.length,
                           itemBuilder: (ctx, i) {
@@ -654,13 +654,33 @@ class _SalesScreenState extends State<SalesScreen> {
                             return Card(
                               margin: EdgeInsets.zero,
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(16),
                                 onTap: () => _addProductToCart(state, prod),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(10),
+                                  padding: const EdgeInsets.all(11),
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
+                                      if (prod.category.trim().isNotEmpty) ...[
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.categoryPillBg(context),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            prod.category,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.categoryPillText(context),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 5),
+                                      ],
                                       Text(
                                         prod.name,
                                         maxLines: 2,
@@ -884,10 +904,11 @@ class _SalesScreenState extends State<SalesScreen> {
                         ],
                         const SizedBox(height: 10),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(10),
+                            color: AppTheme.totalBoxColor(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: theme.dividerColor),
                           ),
                           child: Row(
                             children: [
