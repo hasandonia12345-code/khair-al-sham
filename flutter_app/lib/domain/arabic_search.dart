@@ -73,24 +73,25 @@ List<Product> searchProducts(List<Product> products, String? query) {
   final scored = <({Product item, int score})>[];
   for (final item in products) {
     final rawName = item.name.toLowerCase();
-    final rawCategory = item.category.toLowerCase();
     final rawBarcode = item.barcode.toLowerCase();
 
     final baseName = normalizeArabicBase(rawName);
-    final baseCategory = normalizeArabicBase(rawCategory);
-    final phoneticTokens = toArabicPhoneticTokens('$rawName $rawCategory');
+    final phoneticTokens = toArabicPhoneticTokens(rawName);
 
+    final startsWithMatch = baseQuery.isNotEmpty && baseName.startsWith(baseQuery);
     final phoneticPrefixMatch = phoneticQueryTokens.isNotEmpty &&
         phoneticQueryTokens.every(
           (qt) => phoneticTokens.any((pt) => pt.startsWith(qt)),
         );
 
-    final baseDirectMatch = rawBarcode.contains(normalizedQuery) ||
-        baseName.contains(baseQuery) ||
-        baseCategory.contains(baseQuery);
+    final baseDirectMatch =
+        rawBarcode.contains(normalizedQuery) || baseName.contains(baseQuery);
 
-    if (phoneticPrefixMatch || baseDirectMatch) {
-      scored.add((item: item, score: phoneticPrefixMatch ? 2 : 1));
+    if (startsWithMatch || phoneticPrefixMatch || baseDirectMatch) {
+      final score = startsWithMatch
+          ? 3
+          : (phoneticPrefixMatch ? 2 : 1);
+      scored.add((item: item, score: score));
     }
   }
 

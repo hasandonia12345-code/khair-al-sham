@@ -41,6 +41,64 @@ void main() {
       expect(res2.first.id, 'p1');
     });
 
+    test('matches only product name and barcode, never category (e.g. عام)', () {
+      const breadInGeneral = Product(
+        id: 'p_bread',
+        name: 'خبز عربي',
+        barcode: '111222',
+        priceUsd: 0.5,
+        price: 7500,
+        quantity: 20,
+        minStock: 5,
+        category: 'عام',
+        costPrice: 5000,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const oilInFood = Product(
+        id: 'p_oil',
+        name: 'زيت دوار الشمس',
+        barcode: '333444',
+        priceUsd: 2.0,
+        price: 30000,
+        quantity: 10,
+        minStock: 2,
+        category: 'مواد غذائية',
+        costPrice: 25000,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const sugarInGeneral = Product(
+        id: 'p_sugar',
+        name: 'سكر أبيض',
+        barcode: '555666',
+        priceUsd: 1.0,
+        price: 15000,
+        quantity: 15,
+        minStock: 3,
+        category: 'عام',
+        costPrice: 12000,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final resM = searchProducts(
+        [breadInGeneral, oilInFood, sugarInGeneral, sampleProduct],
+        'م',
+      );
+      // Should match متة خارطة (starts with م) and زيت دوار الشمس (contains م in الشمس),
+      // NOT خبز عربي or سكر أبيض whose only م is in category 'عام'.
+      expect(resM.map((p) => p.id).toList(), ['p1', 'p_oil']);
+
+      // Searching category name 'مشروبات' or 'عام' should return nothing
+      expect(searchProducts([breadInGeneral, sampleProduct], 'عام'), isEmpty);
+      expect(searchProducts([breadInGeneral, sampleProduct], 'مشروبات'), isEmpty);
+
+      // Barcode search still works
+      final resBarcode = searchProducts([breadInGeneral, sampleProduct], '1112');
+      expect(resBarcode.map((p) => p.id).toList(), ['p_bread']);
+    });
+
     test('distinguishes barcodes from Arabic names', () {
       expect(isLikelyBarcode('6210012345'), isTrue);
       expect(isLikelyBarcode('متة خارطة'), isFalse);
