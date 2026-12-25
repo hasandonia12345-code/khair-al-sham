@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:khair_al_sham/data/app_database.dart';
 import 'package:khair_al_sham/data/app_state.dart';
 import 'package:khair_al_sham/main.dart';
@@ -78,6 +79,7 @@ void main() {
   });
 
   testWidgets('KhairAlShamApp blocks on ActivationScreen until valid key is entered', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     final state = AppState(db: InMemoryAppStore());
     await state.reloadAll();
     state.licenseCheckEnabled = true;
@@ -92,7 +94,8 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'KS1.eyJkIjoiS1MtVEVTVC0wMDAxLUFCQ0QiLCJzIjoi2LPZiNio2LHZhdin2LHZg9iqINin2YTYqtis2LHYqNipIiwiZSI6bnVsbH0.SR4fjthqpMgtq-pjNKjhSuHKHod1cPOJROVmuJkS_xzXCwcuc_mloJe2aCgMqIiWSNouTqif1y7_YhDOD-oCAg');
     await tester.tap(find.text('تفعيل التطبيق الآن'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.byType(AppShell), findsOneWidget);
     expect(find.byType(ActivationScreen), findsNothing);
