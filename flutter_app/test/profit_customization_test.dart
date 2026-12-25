@@ -4,6 +4,7 @@ import 'package:khair_al_sham/data/app_state.dart';
 import 'package:khair_al_sham/domain/reports_logic.dart';
 import 'package:khair_al_sham/domain/pricing.dart';
 import 'package:khair_al_sham/domain/sales_logic.dart';
+import 'package:khair_al_sham/models/models.dart';
 
 void main() {
   group('Custom pricing and paid-minus-cost profit tracking', () {
@@ -101,8 +102,8 @@ void main() {
 
     test('updateExchangeRate scales both selling price and cost price proportionally so cost never exceeds price', () async {
       final store = InMemoryAppStore();
-      final state = AppState(store);
-      await state.init();
+      final state = AppState(db: store);
+      await state.reloadAll();
       await state.updateExchangeRate(15000);
 
       // Save product at $2.00 (30,000 SYP) with SYP cost 22,500 SYP ($1.50)
@@ -152,8 +153,8 @@ void main() {
         updatedAt: '2026-12-20T00:00:00.000Z',
       );
       await store.saveProduct(legacy);
-      final state = AppState(store);
-      await state.init(); // default rate is 15000
+      final state = AppState(db: store);
+      await state.reloadAll(); // default rate is 15000
 
       await state.updateExchangeRate(10000);
       final updated = state.products.firstWhere((p) => p.id == 'legacy_1');
