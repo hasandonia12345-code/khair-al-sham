@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/app_state.dart';
 import '../../domain/arabic_search.dart';
+import '../../domain/expiry_logic.dart';
 import '../../domain/pricing.dart';
 import '../../domain/sales_logic.dart';
 import '../../models/models.dart';
@@ -209,9 +210,55 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
   }
 
   Widget _buildShortagesListView(BuildContext context, AppState state, List<Product> autoLow) {
+    final expiryAlerts = getExpiringProducts(state.products);
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
       children: [
+        if (expiryAlerts.isNotEmpty) ...[
+          Row(
+            children: [
+              Icon(Icons.event_busy_outlined, size: 20, color: Colors.red.shade700),
+              const SizedBox(width: 6),
+              Text(
+                'تنبيهات الصلاحية (${expiryAlerts.length})',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red.shade700,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ...expiryAlerts.map((alert) {
+            final p = alert.product;
+            final isExpired = alert.isExpired;
+            final badgeColor = isExpired ? Colors.red.shade700 : Colors.amber.shade800;
+            final statusText = isExpired
+                ? 'منتهي الصلاحية منذ ${alert.daysRemaining.abs()} يوم'
+                : (alert.daysRemaining == 0
+                    ? 'ينتهي اليوم!'
+                    : 'ينتهي خلال ${alert.daysRemaining} يوم');
+            return Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: Icon(
+                  isExpired ? Icons.error_outline : Icons.schedule_outlined,
+                  color: badgeColor,
+                ),
+                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  '$statusText • التاريخ: ${formatExpiryDate(alert.expiryDate)} • الكمية: ${p.quantity}',
+                  style: TextStyle(color: badgeColor, fontWeight: FontWeight.w600),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () => _openQuickRestockDialog(state, p),
+                  child: const Text('تحديث'),
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 16),
+        ],
         Row(
           children: [
             Text(

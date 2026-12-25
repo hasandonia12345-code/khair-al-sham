@@ -14,6 +14,7 @@ import '../../services/update_service.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/compact_snack.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/owner_pin_dialog.dart';
 import '../widgets/shift_details_dialog.dart';
 
 class DataReportsScreen extends StatefulWidget {
@@ -321,6 +322,54 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
   }
 
   Widget _buildReportsView(BuildContext context, AppState state) {
+    if (state.isOwnerLocked) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Card(
+            margin: const EdgeInsets.all(16),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 48,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'التقارير والأرباح محمية برمز صاحب المحل',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'أدخل الرمز السري (PIN) لعرض المبيعات والأرباح وتفاصيل الورديات.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () => ensureOwnerUnlocked(
+                      context,
+                      state,
+                      reason: 'أدخل الرمز السري لعرض التقارير والأرباح',
+                    ),
+                    icon: const Icon(Icons.lock_open_outlined),
+                    label: const Text('فتح بالرمز السري'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final currency = state.settings.currency;
     final report = buildSalesReport(
       sales: state.sales,
@@ -869,6 +918,7 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
         final updateCard = _buildUpdateCard(context);
         final hasLicenseCard = state.activeLicense != null || state.deviceCode.isNotEmpty;
         final licenseCard = hasLicenseCard ? _buildLicenseCard(context, state) : null;
+        final ownerPinCard = _buildOwnerPinCard(context, state);
         final advancedToolsCard = _buildAdvancedToolsCard(context, state);
 
         return ListView(
@@ -906,6 +956,8 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                 licenseCard,
               ],
             ],
+            const SizedBox(height: 12),
+            ownerPinCard,
             const SizedBox(height: 12),
             advancedToolsCard,
           ],
@@ -1237,6 +1289,203 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSetOwnerPinDialog(AppState state) async {
+    if (state.hasOwnerPin) {
+      final ok = await ensureOwnerUnlocked(
+        context,
+        state,
+        reason: 'أدخل الرمز السري الحالي أولاً لتغييره',
+      );
+      if (!ok || !mounted) return;
+    }
+
+    final pin1Ctrl = TextEditingController();
+    final pin2Ctrl = TextEditingController();
+    var errorText = '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          title: Text(state.hasOwnerPin ? 'تغيير رمز صاحب المحل (PIN)' : 'تفعيل رمز صاحب المحل (PIN)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: pin1Ctrl,
+                autofocus: true,
+                obscureText: true,
+                maxLength: 6,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'الرمز الجديد (4 إلى 6 أرقام)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: pin2Ctrl,
+                obscureText: true,
+                maxLength: 6,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'تأكيد الرمز السري',
+                  errorText: errorText.isEmpty ? null : errorText,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final p1 = pin1Ctrl.text.trim();
+                final p2 = pin2Ctrl.text.trim();
+                if (p1 != p2) {
+                  setDialogState(() => errorText = 'الرمزان غير متطابقين');
+                  return;
+                }
+                try {
+                  await state.setOwnerPin(p1);
+                  if (dCtx.mounted) Navigator.of(dCtx).pop();
+                  _showSnack('تم حفظ رمز صاحب المحل بنجاح ✓');
+                } on ArgumentError catch (e) {
+                  setDialogState(() => errorText = e.message.toString());
+                }
+              },
+              child: const Text('حفظ الرمز'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      pin1Ctrl.dispose();
+      pin2Ctrl.dispose();
+    });
+  }
+
+  Future<void> _openDisableOwnerPinDialog(AppState state) async {
+    final pinCtrl = TextEditingController();
+    var errorText = '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dCtx, setDialogState) => AlertDialog(
+          title: const Text('إلغاء رمز صاحب المحل'),
+          content: TextField(
+            controller: pinCtrl,
+            autofocus: true,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'أدخل الرمز الحالي للتأكيد',
+              errorText: errorText.isEmpty ? null : errorText,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dCtx).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final ok = await state.removeOwnerPin(pinCtrl.text);
+                if (!ok) {
+                  setDialogState(() => errorText = 'الرمز السري غير صحيح');
+                  return;
+                }
+                if (dCtx.mounted) Navigator.of(dCtx).pop();
+                _showSnack('تم إلغاء قفل الرمز السري');
+              },
+              child: const Text('إلغاء القفل'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      pinCtrl.dispose();
+    });
+  }
+
+  Widget _buildOwnerPinCard(BuildContext context, AppState state) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  state.hasOwnerPin ? Icons.lock_outline : Icons.lock_open_outlined,
+                  size: 20,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'رمز صاحب المحل (PIN)',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(state.hasOwnerPin ? 'مفعّل' : 'غير مفعّل'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'يحمي عرض صافي الأرباح والتقارير وتعديل سعر التكلفة وإلغاء الفواتير، مع بقاء البيع اليومي متاحاً للموظفين.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => _openSetOwnerPinDialog(state),
+                  icon: const Icon(Icons.pin_outlined, size: 18),
+                  label: Text(state.hasOwnerPin ? 'تغيير الرمز' : 'تفعيل رمز سري'),
+                ),
+                if (state.hasOwnerPin && !state.isOwnerLocked)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      state.lockOwnerSession();
+                      _showSnack('تم قفل الأرباح والتقارير');
+                    },
+                    icon: const Icon(Icons.lock_outline, size: 18),
+                    label: const Text('قفل الآن'),
+                  ),
+                if (state.hasOwnerPin)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: Colors.red.shade600),
+                    onPressed: () => _openDisableOwnerPinDialog(state),
+                    icon: const Icon(Icons.no_encryption_gmailerrorred_outlined, size: 18),
+                    label: const Text('إلغاء القفل'),
+                  ),
+              ],
+            ),
           ],
         ),
       ),

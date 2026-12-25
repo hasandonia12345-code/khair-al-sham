@@ -7,11 +7,13 @@ import 'package:uuid/uuid.dart';
 
 import '../domain/arabic_search.dart';
 import '../domain/backup_codec.dart';
+import '../domain/expiry_logic.dart';
 import '../domain/import_parser.dart';
 import '../domain/pricing.dart';
 import '../domain/sales_logic.dart';
 import '../models/models.dart';
 import '../services/license_service.dart';
+import '../services/owner_pin_service.dart';
 import 'app_database.dart';
 
 const _uuid = Uuid();
@@ -21,6 +23,7 @@ const _autoBackupEnabledKey = 'khair_al_sham_auto_backup_enabled';
 const _autoBackupDirKey = 'khair_al_sham_auto_backup_dir';
 const _lastAutoBackupDateKey = 'khair_al_sham_last_auto_backup_date';
 const _lastAutoBackupPathKey = 'khair_al_sham_last_auto_backup_path';
+const _ownerPinHashKey = 'khair_al_sham_owner_pin_hash';
 
 class AppState extends ChangeNotifier {
   AppState({required this.db});
@@ -45,6 +48,14 @@ class AppState extends ChangeNotifier {
   String? lastAutoBackupPath;
   String? lastAutoBackupError;
 
+  List<HeldCart> heldCarts = const [];
+
+  String? _ownerPinHash;
+  bool isOwnerUnlocked = true;
+
+  bool get hasOwnerPin => _ownerPinHash != null && _ownerPinHash!.isNotEmpty;
+  bool get isOwnerLocked => hasOwnerPin && !isOwnerUnlocked;
+
   bool licenseCheckEnabled = false;
   String deviceCode = '';
   LicenseInfo? activeLicense;
@@ -62,7 +73,8 @@ class AppState extends ChangeNotifier {
   int get shortagesBadgeCount {
     final autoLow = getAutoLowStockProducts(products).length;
     final manualPending = shortages.where((s) => s.status != 'ordered').length;
-    return autoLow + manualPending;
+    final expiringCount = getExpiringProducts(products).length;
+    return autoLow + manualPending + expiringCount;
   }
 
   static const List<String> defaultProductCategories = [
@@ -163,6 +175,9 @@ class AppState extends ChangeNotifier {
     autoBackupDir = (savedDir == null || savedDir.isEmpty) ? null : savedDir;
     lastAutoBackupDate = prefs.getString(_lastAutoBackupDateKey);
     lastAutoBackupPath = prefs.getString(_lastAutoBackupPathKey);
+    final savedPinHash = prefs.getString(_ownerPinHashKey)?.trim();
+    _ownerPinHash = (savedPinHash == null || savedPinHash.isEmpty) ? null : savedPinHash;
+    isOwnerUnlocked = !hasOwnerPin;
     licenseCheckEnabled = true;
     deviceCode = await LicenseService.instance.getDeviceCode();
     final savedKey = prefs.getString(kLicensePrefKey);
@@ -412,6 +427,7 @@ class AppState extends ChangeNotifier {
       final filePath = p.join(dir.path, 'khair-al-sham-auto-$today.json');
       final file = File(filePath);
       await file.writeAsString(exportBackupJson(), flush: true);
+      await _pruneOldAutoBackups(dir, maxKeep: 7);
       lastAutoBackupDate = today;
       lastAutoBackupPath = filePath;
       lastAutoBackupError = null;
@@ -437,6 +453,116 @@ class AppState extends ChangeNotifier {
         message: err,
       );
     }
+  }
+
+  Future<void> _pruneOldAutoBackups(Directory dir, {int maxKeep = 7}) async {
+    try {
+      final entities = await dir.list().toList();
+      final backupFiles = <File>[];
+      for (final entity in entities) {
+        if (entity is File) {
+          final base = p.basename(entity.path);
+          if (base.startsWith('khair-al-sham-auto-') && base.endsWith('.json')) {
+            backupFiles.add(entity);
+          }
+        }
+      }
+      if (backupFiles.length <= maxKeep) return;
+      backupFiles.sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
+      for (final old in backupFiles.skip(maxKeep)) {
+        try {
+          await old.delete();
+        } catch (_) {
+          // Ignore locked/already deleted files
+        }
+      }
+    } catch (_) {
+      // Never fail backup on cleanup error
+    }
+  }
+
+  HeldCart holdCart(List<SaleItem> items, {String? label}) {
+    if (items.isEmpty) {
+      throw ArgumentError('لا يمكن تعليق سلة فارغة');
+    }
+    final cleanLabel = (label ?? '').trim();
+    final cart = HeldCart(
+      id: _uuid.v4(),
+      label: cleanLabel.isEmpty ? 'فاتورة معلّقة #${heldCarts.length + 1}' : cleanLabel,
+      items: List<SaleItem>.from(items),
+      createdAt: DateTime.now(),
+    );
+    heldCarts = [...heldCarts, cart];
+    notifyListeners();
+    return cart;
+  }
+
+  HeldCart? resumeHeldCart(String id) {
+    final idx = heldCarts.indexWhere((c) => c.id == id);
+    if (idx < 0) return null;
+    final found = heldCarts[idx];
+    final next = List<HeldCart>.from(heldCarts)..removeAt(idx);
+    heldCarts = next;
+    notifyListeners();
+    return found;
+  }
+
+  void removeHeldCart(String id) {
+    heldCarts = heldCarts.where((c) => c.id != id).toList();
+    notifyListeners();
+  }
+
+  Future<void> setOwnerPin(String rawPin) async {
+    if (!OwnerPinService.isValidPinFormat(rawPin)) {
+      throw ArgumentError('الرمز السري يجب أن يتكون من 4 إلى 6 أرقام');
+    }
+    final hash = await OwnerPinService.hashPin(rawPin);
+    _ownerPinHash = hash;
+    isOwnerUnlocked = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_ownerPinHashKey, hash);
+    } catch (_) {
+      // Ignore in headless unit tests
+    }
+  }
+
+  Future<bool> verifyAndUnlockOwnerPin(String rawPin) async {
+    final hash = _ownerPinHash;
+    if (hash == null || hash.isEmpty) {
+      isOwnerUnlocked = true;
+      notifyListeners();
+      return true;
+    }
+    final ok = await OwnerPinService.verifyPin(rawPin, hash);
+    if (ok) {
+      isOwnerUnlocked = true;
+      notifyListeners();
+    }
+    return ok;
+  }
+
+  void lockOwnerSession() {
+    if (!hasOwnerPin) return;
+    isOwnerUnlocked = false;
+    notifyListeners();
+  }
+
+  Future<bool> removeOwnerPin(String currentPin) async {
+    if (!hasOwnerPin) return true;
+    final ok = await OwnerPinService.verifyPin(currentPin, _ownerPinHash!);
+    if (!ok) return false;
+    _ownerPinHash = null;
+    isOwnerUnlocked = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_ownerPinHashKey);
+    } catch (_) {
+      // Ignore in headless unit tests
+    }
+    return true;
   }
 
   ShiftDetailsReport getShiftDetails(String shiftId) {
@@ -909,4 +1035,20 @@ class AutoBackupResult {
   final String? filePath;
 
   bool get isSuccess => status == AutoBackupStatus.success;
+}
+
+class HeldCart {
+  const HeldCart({
+    required this.id,
+    required this.label,
+    required this.items,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String label;
+  final List<SaleItem> items;
+  final DateTime createdAt;
+
+  int get totalSyp => items.fold<int>(0, (sum, item) => sum + item.lineTotalSyp);
 }

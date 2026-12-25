@@ -241,6 +241,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         Expanded(
                           child: TextField(
                             controller: costCtrl,
+                            enabled: !state.isOwnerLocked,
+                            obscureText: state.isOwnerLocked,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
                             onChanged: (_) => setSheetState(() {}),
                             decoration: InputDecoration(
@@ -761,12 +763,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     ),
                     DataCell(
                       Text(
-                        getProductSypCost(product, state.settings.exchangeRate) != null
-                            ? formatSyp(
-                                getProductSypCost(product, state.settings.exchangeRate)!,
-                                currency: state.settings.currency,
-                              )
-                            : '—',
+                        state.isOwnerLocked
+                            ? '••••'
+                            : (getProductSypCost(product, state.settings.exchangeRate) != null
+                                ? formatSyp(
+                                    getProductSypCost(product, state.settings.exchangeRate)!,
+                                    currency: state.settings.currency,
+                                  )
+                                : '—'),
                       ),
                     ),
                     DataCell(

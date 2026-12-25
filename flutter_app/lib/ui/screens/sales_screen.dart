@@ -17,6 +17,7 @@ import '../../services/usb_barcode_listener.dart';
 import '../../services/voice_service.dart';
 import '../widgets/barcode_scanner_sheet.dart';
 import '../widgets/confirm_dialog.dart';
+import '../widgets/owner_pin_dialog.dart';
 
 class SalesScreen extends StatefulWidget {
   const SalesScreen({super.key});
@@ -132,6 +133,106 @@ class _SalesScreenState extends State<SalesScreen> {
   void _showSnack(String msg, {bool isError = false}) {
     if (!mounted) return;
     showCompactSnackBar(context, msg, isError: isError);
+  }
+
+  void _holdCurrentCart(AppState state) {
+    if (_cart.isEmpty) return;
+    final held = state.holdCart(_cart);
+    setState(() {
+      _cart = const [];
+      _paidController.clear();
+      _customSaleAmountMode = false;
+    });
+    _showSnack('تم تعليق ${held.label} (${held.items.length} مواد)');
+  }
+
+  Future<void> _openHeldCartsSheet(AppState state) async {
+    if (state.heldCarts.isEmpty) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        final liveState = sheetCtx.watch<AppState>();
+        final heldList = liveState.heldCarts;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'الفواتير المعلّقة (${heldList.length})',
+                  style: Theme.of(sheetCtx)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 10),
+                if (heldList.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('لا توجد فواتير معلّقة حالياً', textAlign: TextAlign.center),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: heldList.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      itemBuilder: (ctx, idx) {
+                        final held = heldList[idx];
+                        final hh = held.createdAt.hour.toString().padLeft(2, '0');
+                        final mm = held.createdAt.minute.toString().padLeft(2, '0');
+                        return Card(
+                          margin: EdgeInsets.zero,
+                          child: ListTile(
+                            title: Text(
+                              held.label,
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text(
+                              '${held.items.length} مواد • ${formatSyp(held.totalSyp, currency: liveState.settings.currency)} • $hh:$mm',
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton.tonal(
+                                  onPressed: () {
+                                    if (_cart.isNotEmpty) {
+                                      liveState.holdCart(_cart);
+                                    }
+                                    final resumed = liveState.resumeHeldCart(held.id);
+                                    if (resumed != null) {
+                                      setState(() {
+                                        _cart = List<SaleItem>.from(resumed.items);
+                                        _paidController.clear();
+                                        _customSaleAmountMode = false;
+                                      });
+                                    }
+                                    if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                                    _showSnack('تم استرجاع ${held.label}');
+                                  },
+                                  child: const Text('استرجاع'),
+                                ),
+                                IconButton(
+                                  tooltip: 'حذف',
+                                  icon: Icon(Icons.delete_outline, color: Colors.red.shade600),
+                                  onPressed: () => liveState.removeHeldCart(held.id),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _addProductToCart(AppState state, Product product) {
@@ -864,6 +965,27 @@ class _SalesScreenState extends State<SalesScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (state.heldCarts.isNotEmpty)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.amber.shade800,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () => _openHeldCartsSheet(state),
+                            icon: const Icon(Icons.pause_circle_filled_outlined, size: 17),
+                            label: Text('معلّقة (${state.heldCarts.length})'),
+                          ),
+                        if (_cart.isNotEmpty)
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () => _holdCurrentCart(state),
+                            icon: const Icon(Icons.pause_circle_outline, size: 17),
+                            label: const Text('تعليق'),
+                          ),
                         if (_cart.isNotEmpty)
                           TextButton.icon(
                             style: TextButton.styleFrom(
@@ -1273,9 +1395,28 @@ class _SalesScreenState extends State<SalesScreen> {
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const Spacer(),
+                    if (state.heldCarts.isNotEmpty)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.amber.shade800,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _openHeldCartsSheet(state),
+                        icon: const Icon(Icons.pause_circle_filled_outlined, size: 16),
+                        label: Text('معلّقة (${state.heldCarts.length})'),
+                      ),
                     if (_cart.isNotEmpty)
                       TextButton(
-                        style: TextButton.styleFrom(foregroundColor: Colors.red.shade600),
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: () => _holdCurrentCart(state),
+                        child: const Text('تعليق'),
+                      ),
+                    if (_cart.isNotEmpty)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.red.shade600,
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => setState(() => _cart = const []),
                         child: const Text('تفريغ'),
                       ),
@@ -1593,6 +1734,12 @@ class _SalesScreenState extends State<SalesScreen> {
                             child: TextButton.icon(
                               style: TextButton.styleFrom(foregroundColor: Colors.red.shade600),
                               onPressed: () async {
+                                final authorized = await ensureOwnerUnlocked(
+                                  context,
+                                  state,
+                                  reason: 'أدخل الرمز السري لصاحب المحل لإلغاء الفاتورة',
+                                );
+                                if (!authorized || !context.mounted) return;
                                 final ok = await showArabicConfirmDialog(
                                   context,
                                   title: 'إلغاء الفاتورة',
