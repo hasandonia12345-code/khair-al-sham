@@ -301,6 +301,9 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+    });
   }
 
   Widget _buildActiveScreen() {
@@ -316,9 +319,6 @@ class _AppShellState extends State<AppShell> {
       default:
         return const DataReportsScreen();
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      controller.dispose();
-    });
   }
 
   @override
