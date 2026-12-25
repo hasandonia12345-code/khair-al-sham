@@ -53,9 +53,16 @@ jobs:
           }
           Compress-Archive -Path "$releaseDir/*" -DestinationPath "khair-al-sham-windows.zip" -Force
 
-      - name: Publish direct Windows ZIP mirror to orphan win-latest branch
+      - name: Publish direct Windows ZIP mirror to public update-KH repo
         shell: bash
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TARGET_REPO: hasandonia12345-code/update-KH
         run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping publish to $TARGET_REPO."
+            exit 0
+          fi
           VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
           TAG="v${VERSION/+/-b}"
           rm -rf /tmp/win-mirror
@@ -68,22 +75,29 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add khair-al-sham-windows.zip version.json
           git commit -m "chore: publish Windows Desktop $TAG"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" win-latest:win-latest
+          git push --force "https://x-access-token:${RELEASES_TOKEN}@github.com/${TARGET_REPO}.git" win-latest:win-latest
 
-      - name: Publish Windows ZIP to GitHub Release
+      - name: Publish Windows ZIP to public update-KH GitHub Release
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TARGET_REPO: hasandonia12345-code/update-KH
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping GitHub Release publish to $TARGET_REPO."
+            exit 0
+          fi
           VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}' | tr -d '\r')
           TAG="v${VERSION/+/-b}"
-          echo "Publishing Windows ZIP to release tag: $TAG (version $VERSION)"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" khair-al-sham-windows.zip --clobber
+          echo "Publishing Windows ZIP to release tag: $TAG (version $VERSION) in $TARGET_REPO"
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" khair-al-sham-windows.zip --repo "$TARGET_REPO" --clobber
           else
             gh release create "$TAG" khair-al-sham-windows.zip \
+              --repo "$TARGET_REPO" \
+              --target win-latest \
               --title "خير الشام $VERSION" \
-              --notes "إصدار ويندوز وأندرويد لتطبيق خير الشام ($VERSION)." \
+              --notes "تحديث تطبيق خير الشام ($VERSION)." \
               --latest
           fi
 

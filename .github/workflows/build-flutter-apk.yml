@@ -62,8 +62,15 @@ jobs:
       - name: Copy APK with friendly name
         run: cp flutter_app/build/app/outputs/flutter-apk/app-release.apk khair-al-sham-android.apk
 
-      - name: Publish direct APK mirror to orphan apk-latest branch
+      - name: Publish direct APK mirror to public update-KH repo
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TARGET_REPO: hasandonia12345-code/update-KH
         run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping publish to $TARGET_REPO."
+            exit 0
+          fi
           VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}')
           TAG="v${VERSION/+/-b}"
           mkdir -p /tmp/apk-mirror
@@ -75,21 +82,28 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add khair-al-sham-android.apk version.json
           git commit -m "chore: publish APK $TAG"
-          git push --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" apk-latest:apk-latest
+          git push --force "https://x-access-token:${RELEASES_TOKEN}@github.com/${TARGET_REPO}.git" apk-latest:apk-latest
 
-      - name: Publish GitHub Release for In-App Updates
+      - name: Publish GitHub Release to public update-KH repo
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TARGET_REPO: hasandonia12345-code/update-KH
         run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping GitHub Release publish to $TARGET_REPO."
+            exit 0
+          fi
           VERSION=$(grep -E '^version:' flutter_app/pubspec.yaml | awk '{print $2}')
           TAG="v${VERSION/+/-b}"
-          echo "Publishing release tag: $TAG (version $VERSION)"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" khair-al-sham-android.apk --clobber
+          echo "Publishing release tag: $TAG (version $VERSION) to $TARGET_REPO"
+          if gh release view "$TAG" --repo "$TARGET_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" khair-al-sham-android.apk --repo "$TARGET_REPO" --clobber
           else
             gh release create "$TAG" khair-al-sham-android.apk \
+              --repo "$TARGET_REPO" \
+              --target apk-latest \
               --title "خير الشام $VERSION" \
-              --notes "إصدار أندرويد لتطبيق خير الشام ($VERSION)." \
+              --notes "تحديث تطبيق خير الشام ($VERSION)." \
               --latest
           fi
 

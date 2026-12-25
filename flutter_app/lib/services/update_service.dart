@@ -7,14 +7,16 @@ import 'package:path_provider/path_provider.dart';
 
 import 'platform_capabilities.dart';
 
+const String updateReleasesRepo = 'hasandonia12345-code/update-KH';
+
 const String githubReleasesLatestUrl =
-    'https://api.github.com/repos/hasandonia12345-code/khair-al-sham/releases/latest';
+    'https://api.github.com/repos/$updateReleasesRepo/releases/latest';
 
 const String directApkMirrorUrl =
-    'https://raw.githubusercontent.com/hasandonia12345-code/khair-al-sham/apk-latest/khair-al-sham-android.apk';
+    'https://raw.githubusercontent.com/$updateReleasesRepo/apk-latest/khair-al-sham-android.apk';
 
 const String directWindowsMirrorUrl =
-    'https://raw.githubusercontent.com/hasandonia12345-code/khair-al-sham/win-latest/khair-al-sham-windows.zip';
+    'https://raw.githubusercontent.com/$updateReleasesRepo/win-latest/khair-al-sham-windows.zip';
 
 String resolvePlatformMirrorUrl({required bool isWindows}) {
   return isWindows ? directWindowsMirrorUrl : directApkMirrorUrl;
