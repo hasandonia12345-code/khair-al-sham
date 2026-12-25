@@ -78,8 +78,10 @@ class Product {
     this.minStock = 0.0,
     this.unit = 'piece',
     this.category = 'عام',
+    this.priceCurrency = 'usd',
     this.costPrice,
     this.costPriceUsd,
+    this.costCurrency = 'syp',
     this.expiryDate = '',
     required this.createdAt,
     required this.updatedAt,
@@ -94,8 +96,10 @@ class Product {
   final double minStock;
   final String unit;
   final String category;
+  final String priceCurrency;
   final int? costPrice;
   final double? costPriceUsd;
+  final String costCurrency;
   final String expiryDate;
   final String createdAt;
   final String updatedAt;
@@ -110,8 +114,10 @@ class Product {
     double? minStock,
     String? unit,
     String? category,
+    String? priceCurrency,
     int? costPrice,
     double? costPriceUsd,
+    String? costCurrency,
     bool clearCostPrice = false,
     String? expiryDate,
     String? createdAt,
@@ -127,8 +133,10 @@ class Product {
       minStock: minStock ?? this.minStock,
       unit: unit ?? this.unit,
       category: category ?? this.category,
+      priceCurrency: priceCurrency ?? this.priceCurrency,
       costPrice: clearCostPrice ? null : (costPrice ?? this.costPrice),
       costPriceUsd: clearCostPrice ? null : (costPriceUsd ?? this.costPriceUsd),
+      costCurrency: costCurrency ?? this.costCurrency,
       expiryDate: expiryDate ?? this.expiryDate,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -145,8 +153,10 @@ class Product {
         'minStock': minStock,
         'unit': unit,
         'category': category,
+        'priceCurrency': priceCurrency,
         'costPrice': costPrice,
         'costPriceUsd': costPriceUsd,
+        'costCurrency': costCurrency,
         'expiryDate': expiryDate,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
@@ -166,8 +176,14 @@ class Product {
       category: (json['category'] ?? 'عام').toString().trim().isEmpty
           ? 'عام'
           : (json['category'] ?? 'عام').toString().trim(),
+      priceCurrency: json['priceCurrency'] == 'syp' ? 'syp' : 'usd',
       costPrice: _toNullableInt(json['costPrice']),
       costPriceUsd: _toNullableDouble(json['costPriceUsd']),
+      costCurrency: json['costCurrency'] == 'usd'
+          ? 'usd'
+          : (json['costCurrency'] == 'syp'
+              ? 'syp'
+              : (_toNullableDouble(json['costPriceUsd']) != null ? 'usd' : 'syp')),
       expiryDate: (json['expiryDate'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? now).toString(),
       updatedAt: (json['updatedAt'] ?? now).toString(),
@@ -184,8 +200,10 @@ class Product {
         'min_stock': minStock,
         'unit': unit,
         'category': category,
+        'price_currency': priceCurrency,
         'cost_price': costPrice,
         'cost_price_usd': costPriceUsd,
+        'cost_currency': costCurrency,
         'expiry_date': expiryDate,
         'created_at': createdAt,
         'updated_at': updatedAt,
@@ -203,8 +221,14 @@ class Product {
       minStock: _toDouble(map['min_stock']),
       unit: map['unit'] == 'kg' ? 'kg' : 'piece',
       category: (map['category'] ?? 'عام').toString(),
+      priceCurrency: map['price_currency'] == 'syp' ? 'syp' : 'usd',
       costPrice: _toNullableInt(map['cost_price']),
       costPriceUsd: _toNullableDouble(map['cost_price_usd']),
+      costCurrency: map['cost_currency'] == 'usd'
+          ? 'usd'
+          : (map['cost_currency'] == 'syp'
+              ? 'syp'
+              : (_toNullableDouble(map['cost_price_usd']) != null ? 'usd' : 'syp')),
       expiryDate: (map['expiry_date'] ?? '').toString(),
       createdAt: (map['created_at'] ?? now).toString(),
       updatedAt: (map['updated_at'] ?? now).toString(),

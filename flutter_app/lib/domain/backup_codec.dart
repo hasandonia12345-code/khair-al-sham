@@ -168,8 +168,10 @@ ProductMergePlan planProductMerge({
         barcode: cleanBarcode,
         priceUsd: usd,
         price: syp,
+        priceCurrency: raw.priceCurrency,
         costPrice: rawCostSyp,
         costPriceUsd: rawCostUsd,
+        costCurrency: raw.costCurrency,
         updatedAt: now,
       );
       toAdd.add(created);
@@ -214,8 +216,10 @@ ProductMergePlan planProductMerge({
       price: syp,
       quantity: mergedQty,
       minStock: raw.minStock,
+      priceCurrency: raw.priceCurrency,
       costPrice: mergedCost,
       costPriceUsd: mergedCostUsd,
+      costCurrency: raw.costPrice != null ? raw.costCurrency : matched.costCurrency,
       category: mergedCategory,
       unit: mergedUnit,
       expiryDate: mergedExpiry,

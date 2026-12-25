@@ -81,14 +81,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
   Future<void> _openProductForm(BuildContext context, AppState state, {Product? editing}) async {
     final nameCtrl = TextEditingController(text: editing?.name ?? '');
     final barcodeCtrl = TextEditingController(text: editing?.barcode ?? '');
+    var currency = editing?.priceCurrency ?? 'usd';
+    var costCurrency = editing?.costCurrency ?? 'syp';
+
     final priceCtrl = TextEditingController(
-      text: editing != null ? editing.priceUsd.toString() : '',
+      text: editing != null
+          ? (currency == 'syp' ? editing.price.toString() : editing.priceUsd.toString())
+          : '',
     );
-    final initialCostSyp =
-        editing != null ? getProductSypCost(editing, state.settings.exchangeRate) : null;
-    final costCtrl = TextEditingController(
-      text: initialCostSyp != null ? initialCostSyp.toString() : '',
-    );
+    final initialCostDisplay = editing == null
+        ? ''
+        : (costCurrency == 'usd'
+            ? (editing.costPriceUsd?.toString() ?? '')
+            : (getProductSypCost(editing, state.settings.exchangeRate)?.toString() ?? ''));
+    final costCtrl = TextEditingController(text: initialCostDisplay);
     final qtyCtrl = TextEditingController(
       text: editing != null ? editing.quantity.toString() : '0',
     );
@@ -97,9 +103,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
     final categoryCtrl = TextEditingController(text: editing?.category ?? 'عام');
     final expiryCtrl = TextEditingController(text: editing?.expiryDate ?? '');
-
-    var currency = 'usd';
-    var costCurrency = 'syp';
     var unit = editing?.unit ?? 'piece';
     var listeningForm = false;
 
@@ -740,7 +743,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         ),
                       ),
                     ),
-                    DataCell(Text(product.priceUsd.toStringAsFixed(2))),
+                    DataCell(
+                      Text(
+                        product.priceCurrency == 'syp'
+                            ? 'ثابت (ل.س)'
+                            : product.priceUsd.toStringAsFixed(2),
+                      ),
+                    ),
                     DataCell(
                       Text(
                         formatSyp(sypPrice, currency: state.settings.currency),

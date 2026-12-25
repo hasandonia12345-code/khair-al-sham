@@ -64,6 +64,9 @@ double getProductUsdPrice(Product product, [double exchangeRate = 15000.0]) {
 }
 
 int getProductSypPrice(Product product, [double exchangeRate = 15000.0]) {
+  if (product.priceCurrency == 'syp') {
+    return product.price < 0 ? 0 : product.price;
+  }
   final safeRate = exchangeRate > 0 ? exchangeRate : 15000.0;
   final usd = getProductUsdPrice(product, safeRate);
   final syp = (usd * safeRate).round();
@@ -84,6 +87,9 @@ double? getProductUsdCost(Product product, [double exchangeRate = 15000.0]) {
 }
 
 int? getProductSypCost(Product product, [double exchangeRate = 15000.0]) {
+  if (product.costCurrency == 'syp') {
+    return product.costPrice;
+  }
   final safeRate = exchangeRate > 0 ? exchangeRate : 15000.0;
   if (product.costPriceUsd != null &&
       product.costPriceUsd!.isFinite &&

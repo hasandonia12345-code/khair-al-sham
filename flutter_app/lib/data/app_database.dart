@@ -215,7 +215,7 @@ class AppDatabase implements AppStore {
 
     final db = await openDatabase(
       targetPath,
-      version: 3,
+      version: 4,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -226,7 +226,7 @@ class AppDatabase implements AppStore {
     final db = await factory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       ),
@@ -265,6 +265,21 @@ class AppDatabase implements AppStore {
         [safeRate],
       );
     }
+    if (oldVersion < 4) {
+      for (final stmt in [
+        "ALTER TABLE products ADD COLUMN price_currency TEXT NOT NULL DEFAULT 'usd'",
+        "ALTER TABLE products ADD COLUMN cost_currency TEXT NOT NULL DEFAULT 'syp'",
+      ]) {
+        try {
+          await db.execute(stmt);
+        } catch (_) {
+          // Column may already exist on migrated databases
+        }
+      }
+      await db.rawUpdate(
+        "UPDATE products SET cost_currency = 'usd' WHERE cost_price_usd IS NOT NULL",
+      );
+    }
   }
 
   static Future<void> _onCreate(Database db, int version) async {
@@ -286,8 +301,10 @@ class AppDatabase implements AppStore {
         min_stock REAL NOT NULL,
         unit TEXT NOT NULL,
         category TEXT NOT NULL,
+        price_currency TEXT NOT NULL DEFAULT 'usd',
         cost_price INTEGER,
         cost_price_usd REAL,
+        cost_currency TEXT NOT NULL DEFAULT 'syp',
         expiry_date TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

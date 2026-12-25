@@ -215,7 +215,7 @@ ImportResult importProductsFromRows(
     final minStock = parseNumber(get('minStock')) ?? 0.0;
     final costStr = get('costPrice');
     final costPrice = costStr.isEmpty ? null : parseNumber(costStr)?.round();
-    final costPriceUsd = costPrice != null ? roundUsd(costPrice / safeRate) : null;
+    final double? costPriceUsd = null;
     final barcode = normalizeBarcode(rawBarcode);
     final unit = _parseUnit(get('unit'));
     final category = get('category').isEmpty ? 'عام' : get('category');
@@ -233,8 +233,10 @@ ImportResult importProductsFromRows(
         minStock: roundQty(minStock < 0 ? 0 : minStock),
         unit: unit,
         category: category,
+        priceCurrency: currency,
         costPrice: costPrice,
         costPriceUsd: costPriceUsd,
+        costCurrency: 'syp',
         expiryDate: expiryDate,
         updatedAt: now,
       );
@@ -253,8 +255,10 @@ ImportResult importProductsFromRows(
         minStock: roundQty(minStock < 0 ? 0 : minStock),
         unit: unit,
         category: category,
+        priceCurrency: currency,
         costPrice: costPrice,
         costPriceUsd: costPriceUsd,
+        costCurrency: 'syp',
         expiryDate: expiryDate,
         createdAt: now,
         updatedAt: now,

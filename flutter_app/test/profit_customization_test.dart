@@ -4,7 +4,6 @@ import 'package:khair_al_sham/data/app_state.dart';
 import 'package:khair_al_sham/domain/reports_logic.dart';
 import 'package:khair_al_sham/domain/pricing.dart';
 import 'package:khair_al_sham/domain/sales_logic.dart';
-import 'package:khair_al_sham/models/models.dart';
 
 void main() {
   group('Custom pricing and paid-minus-cost profit tracking', () {
@@ -100,67 +99,88 @@ void main() {
       expect(report.estimatedProfitSyp, 22000);
     });
 
-    test('updateExchangeRate scales both selling price and cost price proportionally so cost never exceeds price', () async {
+    test('updateExchangeRate scales USD-priced selling price and USD-priced cost together', () async {
       final store = InMemoryAppStore();
       final state = AppState(db: store);
       await state.reloadAll();
       await state.updateExchangeRate(15000);
 
-      // Save product at $2.00 (30,000 SYP) with SYP cost 22,500 SYP ($1.50)
+      // Both selling price and cost entered in USD
       final saved = await state.saveProductFromInput(
         name: 'زيت دوار الشمس',
         rawPrice: 2.0,
         priceInputCurrency: 'usd',
-        rawCostPrice: 22500,
-        costInputCurrency: 'syp',
+        rawCostPrice: 1.5,
+        costInputCurrency: 'usd',
         quantity: 10,
       );
+      expect(saved.priceCurrency, 'usd');
+      expect(saved.costCurrency, 'usd');
       expect(saved.price, 30000);
       expect(saved.costPrice, 22500);
       expect(saved.costPriceUsd, closeTo(1.5, 0.0001));
 
-      // Dollar drops from 15,000 to 10,000 SYP
+      // Dollar drops from 15,000 to 10,000 SYP -> both scale proportionally
       await state.updateExchangeRate(10000);
       final afterDrop = state.products.firstWhere((p) => p.id == saved.id);
       expect(afterDrop.price, 20000);
       expect(afterDrop.costPrice, 15000);
       expect(getProductSypCost(afterDrop, 10000), 15000);
 
-      // Selling at new rate produces positive profit (+5,000 SYP, NOT negative -2,500 SYP)
       final cart = addItemToCart(const [], afterDrop, exchangeRate: 10000, qty: 1);
       expect(cart.first.unitPriceSyp, 20000);
       expect(cart.first.unitCostSyp, 15000);
       final summary = calculateCartCostAndProfit(cart, finalAmountSyp: 20000);
       expect(summary.estimatedProfitSyp, 5000);
 
-      // Dollar rises to 20,000 SYP
+      // Dollar rises to 20,000 SYP -> both scale proportionally
       await state.updateExchangeRate(20000);
       final afterRise = state.products.firstWhere((p) => p.id == saved.id);
       expect(afterRise.price, 40000);
       expect(afterRise.costPrice, 30000);
     });
 
-    test('legacy product without costPriceUsd scales cost cleanly on updateExchangeRate', () async {
+    test('SYP-priced selling price and SYP-priced cost stay completely fixed when exchange rate changes', () async {
       final store = InMemoryAppStore();
-      const legacy = Product(
-        id: 'legacy_1',
-        name: 'سكر قديم',
-        priceUsd: 2.0,
-        price: 30000,
-        costPrice: 22500,
-        quantity: 5,
-        createdAt: '2026-12-20T00:00:00.000Z',
-        updatedAt: '2026-12-20T00:00:00.000Z',
-      );
-      await store.saveProduct(legacy);
       final state = AppState(db: store);
-      await state.reloadAll(); // default rate is 15000
+      await state.reloadAll();
+      await state.updateExchangeRate(15000);
 
+      // Both selling price and cost entered in SYP
+      final localItem = await state.saveProductFromInput(
+        name: 'خبز عربي محلي',
+        rawPrice: 10000,
+        priceInputCurrency: 'syp',
+        rawCostPrice: 8000,
+        costInputCurrency: 'syp',
+        quantity: 20,
+      );
+      expect(localItem.priceCurrency, 'syp');
+      expect(localItem.costCurrency, 'syp');
+      expect(localItem.price, 10000);
+      expect(localItem.costPrice, 8000);
+
+      // Dollar drops to 10,000 SYP -> neither price nor cost changes
       await state.updateExchangeRate(10000);
-      final updated = state.products.firstWhere((p) => p.id == 'legacy_1');
-      expect(updated.price, 20000);
-      expect(updated.costPrice, 15000);
-      expect(updated.costPriceUsd, closeTo(1.5, 0.0001));
+      final afterDrop = state.products.firstWhere((p) => p.id == localItem.id);
+      expect(afterDrop.price, 10000);
+      expect(afterDrop.costPrice, 8000);
+      expect(getProductSypPrice(afterDrop, 10000), 10000);
+      expect(getProductSypCost(afterDrop, 10000), 8000);
+
+      // Dollar jumps to 25,000 SYP -> still fixed in SYP
+      await state.updateExchangeRate(25000);
+      final afterJump = state.products.firstWhere((p) => p.id == localItem.id);
+      expect(afterJump.price, 10000);
+      expect(afterJump.costPrice, 8000);
+      expect(getProductSypPrice(afterJump, 25000), 10000);
+      expect(getProductSypCost(afterJump, 25000), 8000);
+
+      final cart = addItemToCart(const [], afterJump, exchangeRate: 25000, qty: 1);
+      expect(cart.first.unitPriceSyp, 10000);
+      expect(cart.first.unitCostSyp, 8000);
+      final summary = calculateCartCostAndProfit(cart, finalAmountSyp: 10000);
+      expect(summary.estimatedProfitSyp, 2000);
     });
   });
 }

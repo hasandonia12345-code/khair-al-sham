@@ -256,12 +256,19 @@ class AppState extends ChangeNotifier {
     settings = settings.copyWith(exchangeRate: nextRate);
     await db.saveSettings(settings);
 
-    // Recalculate both SYP selling price and SYP cost price proportionally for all products
+    // Only scale USD-priced selling prices and USD-priced costs; keep SYP-priced items fixed!
     for (final prod in products) {
-      final usdPrice = getProductUsdPrice(prod, oldRate);
-      final nextSypPrice = (usdPrice * nextRate).round();
-      final usdCost = getProductUsdCost(prod, oldRate);
-      final nextSypCost = usdCost != null ? (usdCost * nextRate).round() : null;
+      final isUsdPrice = prod.priceCurrency != 'syp';
+      final isUsdCost = prod.costCurrency == 'usd';
+
+      final usdPrice = isUsdPrice ? getProductUsdPrice(prod, oldRate) : prod.priceUsd;
+      final nextSypPrice = isUsdPrice ? (usdPrice * nextRate).round() : prod.price;
+
+      final usdCost = isUsdCost ? getProductUsdCost(prod, oldRate) : prod.costPriceUsd;
+      final nextSypCost = isUsdCost
+          ? (usdCost != null ? (usdCost * nextRate).round() : null)
+          : prod.costPrice;
+
       if (prod.price != nextSypPrice ||
           prod.costPrice != nextSypCost ||
           prod.costPriceUsd != usdCost) {
@@ -511,23 +518,29 @@ class AppState extends ChangeNotifier {
     }
 
     final rate = settings.exchangeRate > 0 ? settings.exchangeRate : 15000.0;
-    final priceUsd = priceInputCurrency == 'syp'
+    final resolvedPriceCurrency = priceInputCurrency == 'syp' ? 'syp' : 'usd';
+    final priceUsd = resolvedPriceCurrency == 'syp'
         ? roundUsd(rawPrice / rate)
         : roundUsd(rawPrice);
-    final sypPrice = (priceUsd * rate).round();
+    final sypPrice = resolvedPriceCurrency == 'syp'
+        ? rawPrice.round()
+        : (priceUsd * rate).round();
+
+    final resolvedCostCurrency = costInputCurrency == 'usd' ? 'usd' : 'syp';
     final double? resolvedCostUsd;
     final int? resolvedCostPrice;
     if (rawCostPrice != null) {
-      if (costInputCurrency == 'usd') {
+      if (resolvedCostCurrency == 'usd') {
         resolvedCostUsd = roundUsd(rawCostPrice);
         resolvedCostPrice = (resolvedCostUsd * rate).round();
       } else {
         resolvedCostPrice = rawCostPrice.round();
-        resolvedCostUsd = roundUsd(rawCostPrice / rate);
+        resolvedCostUsd = null;
       }
     } else if (costPrice != null) {
       resolvedCostPrice = costPrice;
-      resolvedCostUsd = roundUsd(costPrice / rate);
+      resolvedCostUsd =
+          resolvedCostCurrency == 'usd' ? roundUsd(costPrice / rate) : null;
     } else {
       resolvedCostPrice = null;
       resolvedCostUsd = null;
@@ -554,8 +567,10 @@ class AppState extends ChangeNotifier {
       minStock: roundQty(minStock),
       unit: unit == 'kg' ? 'kg' : 'piece',
       category: category.trim().isEmpty ? 'عام' : category.trim(),
+      priceCurrency: resolvedPriceCurrency,
       costPrice: resolvedCostPrice,
       costPriceUsd: resolvedCostUsd,
+      costCurrency: resolvedCostCurrency,
       expiryDate: expiryDate.trim(),
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
