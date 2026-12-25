@@ -32,9 +32,9 @@ void main() {
 
       expect(resolvePlatformMirrorUrl(isWindows: true), directWindowsMirrorUrl);
       expect(resolvePlatformMirrorUrl(isWindows: false), directApkMirrorUrl);
-      expect(githubReleasesLatestUrl, contains('hasandonia12345-code/update-KH'));
-      expect(directWindowsMirrorUrl, contains('hasandonia12345-code/update-KH'));
-      expect(directApkMirrorUrl, contains('hasandonia12345-code/update-KH'));
+      expect(githubReleasesLatestUrl, contains('hasandonia12345-code/update_kh'));
+      expect(directWindowsMirrorUrl, contains('hasandonia12345-code/update_kh'));
+      expect(directApkMirrorUrl, contains('hasandonia12345-code/update_kh'));
 
       expect(selectPlatformAssetUrl(assets, isWindows: true), 'https://example.com/win.zip');
       expect(selectPlatformAssetUrl(assets, isWindows: false), 'https://example.com/app.apk');

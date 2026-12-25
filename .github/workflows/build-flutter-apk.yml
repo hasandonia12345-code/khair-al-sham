@@ -62,10 +62,10 @@ jobs:
       - name: Copy APK with friendly name
         run: cp flutter_app/build/app/outputs/flutter-apk/app-release.apk khair-al-sham-android.apk
 
-      - name: Publish direct APK mirror to public update-KH repo
+      - name: Publish direct APK mirror to public update_kh repo
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TARGET_REPO: hasandonia12345-code/update-KH
+          TARGET_REPO: hasandonia12345-code/update_kh
         run: |
           if [ -z "$RELEASES_TOKEN" ]; then
             echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping publish to $TARGET_REPO."
@@ -84,10 +84,10 @@ jobs:
           git commit -m "chore: publish APK $TAG"
           git push --force "https://x-access-token:${RELEASES_TOKEN}@github.com/${TARGET_REPO}.git" apk-latest:apk-latest
 
-      - name: Publish GitHub Release to public update-KH repo
+      - name: Publish GitHub Release to public update_kh repo
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TARGET_REPO: hasandonia12345-code/update-KH
+          TARGET_REPO: hasandonia12345-code/update_kh
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping GitHub Release publish to $TARGET_REPO."

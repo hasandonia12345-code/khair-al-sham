@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'platform_capabilities.dart';
 
-const String updateReleasesRepo = 'hasandonia12345-code/update-KH';
+const String updateReleasesRepo = 'hasandonia12345-code/update_kh';
 
 const String githubReleasesLatestUrl =
     'https://api.github.com/repos/$updateReleasesRepo/releases/latest';

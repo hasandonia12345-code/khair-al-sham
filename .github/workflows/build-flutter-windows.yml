@@ -53,11 +53,11 @@ jobs:
           }
           Compress-Archive -Path "$releaseDir/*" -DestinationPath "khair-al-sham-windows.zip" -Force
 
-      - name: Publish direct Windows ZIP mirror to public update-KH repo
+      - name: Publish direct Windows ZIP mirror to public update_kh repo
         shell: bash
         env:
           RELEASES_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TARGET_REPO: hasandonia12345-code/update-KH
+          TARGET_REPO: hasandonia12345-code/update_kh
         run: |
           if [ -z "$RELEASES_TOKEN" ]; then
             echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping publish to $TARGET_REPO."
@@ -77,11 +77,11 @@ jobs:
           git commit -m "chore: publish Windows Desktop $TAG"
           git push --force "https://x-access-token:${RELEASES_TOKEN}@github.com/${TARGET_REPO}.git" win-latest:win-latest
 
-      - name: Publish Windows ZIP to public update-KH GitHub Release
+      - name: Publish Windows ZIP to public update_kh GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
-          TARGET_REPO: hasandonia12345-code/update-KH
+          TARGET_REPO: hasandonia12345-code/update_kh
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::warning::RELEASES_REPO_TOKEN secret is not set yet; skipping GitHub Release publish to $TARGET_REPO."
