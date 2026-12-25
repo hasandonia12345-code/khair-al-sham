@@ -697,9 +697,11 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
               children: [
                 Icon(Icons.people_outline_rounded, size: 20, color: AppTheme.workerColor(context)),
                 const SizedBox(width: 8),
-                Text(
-                  'المبيعات حسب الموظف',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    'المبيعات حسب الموظف',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -1042,9 +1044,11 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
               children: [
                 Icon(Icons.save_alt_rounded, size: 20, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
-                Text(
-                  'النسخ الاحتياطي اليدوي والاستعادة',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    'النسخ الاحتياطي اليدوي والاستعادة',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -1084,11 +1088,13 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
               children: [
                 Icon(Icons.system_update_outlined, size: 20, color: theme.colorScheme.primary),
                 const SizedBox(width: 8),
-                Text(
-                  'تحديث التطبيق',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    'تحديث التطبيق',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -1181,9 +1187,11 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
               children: [
                 Icon(Icons.verified_user_outlined, size: 20, color: AppTheme.priceColor(context)),
                 const SizedBox(width: 8),
-                Text(
-                  'حالة التفعيل والترخيص',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    'حالة التفعيل والترخيص',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
