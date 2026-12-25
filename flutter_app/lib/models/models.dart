@@ -27,6 +27,13 @@ int? _toNullableInt(dynamic value) {
   return null;
 }
 
+double? _toNullableDouble(dynamic value) {
+  if (value == null || value == '') return null;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
+}
+
 class AppSettings {
   const AppSettings({
     this.currency = 'ل.س',
@@ -72,6 +79,7 @@ class Product {
     this.unit = 'piece',
     this.category = 'عام',
     this.costPrice,
+    this.costPriceUsd,
     this.expiryDate = '',
     required this.createdAt,
     required this.updatedAt,
@@ -87,6 +95,7 @@ class Product {
   final String unit;
   final String category;
   final int? costPrice;
+  final double? costPriceUsd;
   final String expiryDate;
   final String createdAt;
   final String updatedAt;
@@ -102,6 +111,7 @@ class Product {
     String? unit,
     String? category,
     int? costPrice,
+    double? costPriceUsd,
     bool clearCostPrice = false,
     String? expiryDate,
     String? createdAt,
@@ -118,6 +128,7 @@ class Product {
       unit: unit ?? this.unit,
       category: category ?? this.category,
       costPrice: clearCostPrice ? null : (costPrice ?? this.costPrice),
+      costPriceUsd: clearCostPrice ? null : (costPriceUsd ?? this.costPriceUsd),
       expiryDate: expiryDate ?? this.expiryDate,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -135,6 +146,7 @@ class Product {
         'unit': unit,
         'category': category,
         'costPrice': costPrice,
+        'costPriceUsd': costPriceUsd,
         'expiryDate': expiryDate,
         'createdAt': createdAt,
         'updatedAt': updatedAt,
@@ -155,6 +167,7 @@ class Product {
           ? 'عام'
           : (json['category'] ?? 'عام').toString().trim(),
       costPrice: _toNullableInt(json['costPrice']),
+      costPriceUsd: _toNullableDouble(json['costPriceUsd']),
       expiryDate: (json['expiryDate'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? now).toString(),
       updatedAt: (json['updatedAt'] ?? now).toString(),
@@ -172,6 +185,7 @@ class Product {
         'unit': unit,
         'category': category,
         'cost_price': costPrice,
+        'cost_price_usd': costPriceUsd,
         'expiry_date': expiryDate,
         'created_at': createdAt,
         'updated_at': updatedAt,
@@ -190,6 +204,7 @@ class Product {
       unit: map['unit'] == 'kg' ? 'kg' : 'piece',
       category: (map['category'] ?? 'عام').toString(),
       costPrice: _toNullableInt(map['cost_price']),
+      costPriceUsd: _toNullableDouble(map['cost_price_usd']),
       expiryDate: (map['expiry_date'] ?? '').toString(),
       createdAt: (map['created_at'] ?? now).toString(),
       updatedAt: (map['updated_at'] ?? now).toString(),

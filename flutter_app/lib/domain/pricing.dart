@@ -70,6 +70,30 @@ int getProductSypPrice(Product product, [double exchangeRate = 15000.0]) {
   return syp < 0 ? 0 : syp;
 }
 
+double? getProductUsdCost(Product product, [double exchangeRate = 15000.0]) {
+  if (product.costPriceUsd != null &&
+      product.costPriceUsd!.isFinite &&
+      product.costPriceUsd! >= 0) {
+    return product.costPriceUsd!;
+  }
+  if (product.costPrice != null && product.costPrice! >= 0) {
+    final safeRate = exchangeRate > 0 ? exchangeRate : 15000.0;
+    return roundUsd(product.costPrice! / safeRate);
+  }
+  return null;
+}
+
+int? getProductSypCost(Product product, [double exchangeRate = 15000.0]) {
+  final safeRate = exchangeRate > 0 ? exchangeRate : 15000.0;
+  if (product.costPriceUsd != null &&
+      product.costPriceUsd!.isFinite &&
+      product.costPriceUsd! >= 0) {
+    final syp = (product.costPriceUsd! * safeRate).round();
+    return syp < 0 ? 0 : syp;
+  }
+  return product.costPrice;
+}
+
 String formatIntWithCommas(int value) {
   final isNegative = value < 0;
   final digits = value.abs().toString();

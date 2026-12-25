@@ -252,8 +252,29 @@ class AppState extends ChangeNotifier {
     if (nextRate <= 0) {
       throw ArgumentError('سعر صرف الدولار يجب أن يكون أكبر من صفر');
     }
+    final oldRate = settings.exchangeRate > 0 ? settings.exchangeRate : 15000.0;
     settings = settings.copyWith(exchangeRate: nextRate);
     await db.saveSettings(settings);
+
+    // Recalculate both SYP selling price and SYP cost price proportionally for all products
+    for (final prod in products) {
+      final usdPrice = getProductUsdPrice(prod, oldRate);
+      final nextSypPrice = (usdPrice * nextRate).round();
+      final usdCost = getProductUsdCost(prod, oldRate);
+      final nextSypCost = usdCost != null ? (usdCost * nextRate).round() : null;
+      if (prod.price != nextSypPrice ||
+          prod.costPrice != nextSypCost ||
+          prod.costPriceUsd != usdCost) {
+        final updated = prod.copyWith(
+          priceUsd: usdPrice,
+          price: nextSypPrice < 0 ? 0 : nextSypPrice,
+          costPriceUsd: usdCost,
+          costPrice: nextSypCost != null && nextSypCost < 0 ? 0 : nextSypCost,
+        );
+        await db.saveProduct(updated);
+      }
+    }
+    products = await db.listProducts();
     notifyListeners();
   }
 
@@ -494,11 +515,23 @@ class AppState extends ChangeNotifier {
         ? roundUsd(rawPrice / rate)
         : roundUsd(rawPrice);
     final sypPrice = (priceUsd * rate).round();
-    final resolvedCostPrice = rawCostPrice != null
-        ? (costInputCurrency == 'usd'
-            ? (rawCostPrice * rate).round()
-            : rawCostPrice.round())
-        : costPrice;
+    final double? resolvedCostUsd;
+    final int? resolvedCostPrice;
+    if (rawCostPrice != null) {
+      if (costInputCurrency == 'usd') {
+        resolvedCostUsd = roundUsd(rawCostPrice);
+        resolvedCostPrice = (resolvedCostUsd * rate).round();
+      } else {
+        resolvedCostPrice = rawCostPrice.round();
+        resolvedCostUsd = roundUsd(rawCostPrice / rate);
+      }
+    } else if (costPrice != null) {
+      resolvedCostPrice = costPrice;
+      resolvedCostUsd = roundUsd(costPrice / rate);
+    } else {
+      resolvedCostPrice = null;
+      resolvedCostUsd = null;
+    }
     final now = DateTime.now().toIso8601String();
 
     Product? previous;
@@ -522,6 +555,7 @@ class AppState extends ChangeNotifier {
       unit: unit == 'kg' ? 'kg' : 'piece',
       category: category.trim().isEmpty ? 'عام' : category.trim(),
       costPrice: resolvedCostPrice,
+      costPriceUsd: resolvedCostUsd,
       expiryDate: expiryDate.trim(),
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,

@@ -215,7 +215,7 @@ class AppDatabase implements AppStore {
 
     final db = await openDatabase(
       targetPath,
-      version: 2,
+      version: 3,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -226,7 +226,7 @@ class AppDatabase implements AppStore {
     final db = await factory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       ),
@@ -243,6 +243,27 @@ class AppDatabase implements AppStore {
           // Column may already exist on migrated databases
         }
       }
+    }
+    if (oldVersion < 3) {
+      try {
+        await db.execute('ALTER TABLE products ADD COLUMN cost_price_usd REAL');
+      } catch (_) {
+        // Column may already exist on migrated databases
+      }
+      final settingsRows = await db.query(
+        'settings',
+        where: 'key = ?',
+        whereArgs: ['app'],
+      );
+      final currentRate = settingsRows.isNotEmpty
+          ? ((settingsRows.first['exchange_rate'] as num?)?.toDouble() ?? 15000.0)
+          : 15000.0;
+      final safeRate = currentRate > 0 ? currentRate : 15000.0;
+      await db.rawUpdate(
+        'UPDATE products SET cost_price_usd = ROUND(CAST(cost_price AS REAL) / ?, 6) '
+        'WHERE cost_price IS NOT NULL AND cost_price_usd IS NULL',
+        [safeRate],
+      );
     }
   }
 
@@ -266,6 +287,7 @@ class AppDatabase implements AppStore {
         unit TEXT NOT NULL,
         category TEXT NOT NULL,
         cost_price INTEGER,
+        cost_price_usd REAL,
         expiry_date TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

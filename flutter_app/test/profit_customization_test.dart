@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:khair_al_sham/data/app_database.dart';
 import 'package:khair_al_sham/data/app_state.dart';
 import 'package:khair_al_sham/domain/reports_logic.dart';
+import 'package:khair_al_sham/domain/pricing.dart';
 import 'package:khair_al_sham/domain/sales_logic.dart';
 
 void main() {
@@ -96,6 +97,69 @@ void main() {
       );
       expect(report.totalSalesSyp, 50000);
       expect(report.estimatedProfitSyp, 22000);
+    });
+
+    test('updateExchangeRate scales both selling price and cost price proportionally so cost never exceeds price', () async {
+      final store = InMemoryAppStore();
+      final state = AppState(store);
+      await state.init();
+      await state.updateExchangeRate(15000);
+
+      // Save product at $2.00 (30,000 SYP) with SYP cost 22,500 SYP ($1.50)
+      final saved = await state.saveProductFromInput(
+        name: 'زيت دوار الشمس',
+        rawPrice: 2.0,
+        priceInputCurrency: 'usd',
+        rawCostPrice: 22500,
+        costInputCurrency: 'syp',
+        quantity: 10,
+      );
+      expect(saved.price, 30000);
+      expect(saved.costPrice, 22500);
+      expect(saved.costPriceUsd, closeTo(1.5, 0.0001));
+
+      // Dollar drops from 15,000 to 10,000 SYP
+      await state.updateExchangeRate(10000);
+      final afterDrop = state.products.firstWhere((p) => p.id == saved.id);
+      expect(afterDrop.price, 20000);
+      expect(afterDrop.costPrice, 15000);
+      expect(getProductSypCost(afterDrop, 10000), 15000);
+
+      // Selling at new rate produces positive profit (+5,000 SYP, NOT negative -2,500 SYP)
+      final cart = addItemToCart(const [], afterDrop, exchangeRate: 10000, qty: 1);
+      expect(cart.first.unitPriceSyp, 20000);
+      expect(cart.first.unitCostSyp, 15000);
+      final summary = calculateCartCostAndProfit(cart, finalAmountSyp: 20000);
+      expect(summary.estimatedProfitSyp, 5000);
+
+      // Dollar rises to 20,000 SYP
+      await state.updateExchangeRate(20000);
+      final afterRise = state.products.firstWhere((p) => p.id == saved.id);
+      expect(afterRise.price, 40000);
+      expect(afterRise.costPrice, 30000);
+    });
+
+    test('legacy product without costPriceUsd scales cost cleanly on updateExchangeRate', () async {
+      final store = InMemoryAppStore();
+      const legacy = Product(
+        id: 'legacy_1',
+        name: 'سكر قديم',
+        priceUsd: 2.0,
+        price: 30000,
+        costPrice: 22500,
+        quantity: 5,
+        createdAt: '2026-12-20T00:00:00.000Z',
+        updatedAt: '2026-12-20T00:00:00.000Z',
+      );
+      await store.saveProduct(legacy);
+      final state = AppState(store);
+      await state.init(); // default rate is 15000
+
+      await state.updateExchangeRate(10000);
+      final updated = state.products.firstWhere((p) => p.id == 'legacy_1');
+      expect(updated.price, 20000);
+      expect(updated.costPrice, 15000);
+      expect(updated.costPriceUsd, closeTo(1.5, 0.0001));
     });
   });
 }

@@ -29,6 +29,7 @@ List<SaleItem> addItemToCart(
 }) {
   final unitPriceSyp = getProductSypPrice(product, exchangeRate);
   final unitPriceUsd = getProductUsdPrice(product, exchangeRate);
+  final unitCostSyp = getProductSypCost(product, exchangeRate);
   final index = cart.indexWhere((item) => item.productId == product.id);
 
   if (index >= 0) {
@@ -40,7 +41,7 @@ List<SaleItem> addItemToCart(
       unitPriceUsd: unitPriceUsd,
       unitPriceSyp: unitPriceSyp,
       lineTotalSyp: (newQty * unitPriceSyp).round(),
-      unitCostSyp: product.costPrice ?? current.unitCostSyp,
+      unitCostSyp: unitCostSyp ?? current.unitCostSyp,
     );
     return next;
   }
@@ -56,7 +57,7 @@ List<SaleItem> addItemToCart(
       unitPriceUsd: unitPriceUsd,
       unitPriceSyp: unitPriceSyp,
       lineTotalSyp: (safeQty * unitPriceSyp).round(),
-      unitCostSyp: product.costPrice,
+      unitCostSyp: unitCostSyp,
     ),
   ];
 }

@@ -84,8 +84,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final priceCtrl = TextEditingController(
       text: editing != null ? editing.priceUsd.toString() : '',
     );
+    final initialCostSyp =
+        editing != null ? getProductSypCost(editing, state.settings.exchangeRate) : null;
     final costCtrl = TextEditingController(
-      text: editing?.costPrice != null ? editing!.costPrice.toString() : '',
+      text: initialCostSyp != null ? initialCostSyp.toString() : '',
     );
     final qtyCtrl = TextEditingController(
       text: editing != null ? editing.quantity.toString() : '0',
@@ -750,8 +752,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     ),
                     DataCell(
                       Text(
-                        product.costPrice != null
-                            ? formatSyp(product.costPrice!, currency: state.settings.currency)
+                        getProductSypCost(product, state.settings.exchangeRate) != null
+                            ? formatSyp(
+                                getProductSypCost(product, state.settings.exchangeRate)!,
+                                currency: state.settings.currency,
+                              )
                             : '—',
                       ),
                     ),

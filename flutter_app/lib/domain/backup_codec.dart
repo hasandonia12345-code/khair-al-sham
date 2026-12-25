@@ -159,6 +159,8 @@ ProductMergePlan planProductMerge({
 
     final usd = getProductUsdPrice(raw, exchangeRate);
     final syp = getProductSypPrice(raw, exchangeRate);
+    final rawCostUsd = getProductUsdCost(raw, exchangeRate);
+    final rawCostSyp = getProductSypCost(raw, exchangeRate);
 
     if (matched == null) {
       final created = raw.copyWith(
@@ -166,6 +168,8 @@ ProductMergePlan planProductMerge({
         barcode: cleanBarcode,
         priceUsd: usd,
         price: syp,
+        costPrice: rawCostSyp,
+        costPriceUsd: rawCostUsd,
         updatedAt: now,
       );
       toAdd.add(created);
@@ -178,7 +182,8 @@ ProductMergePlan planProductMerge({
     final mergedBarcode =
         cleanBarcode.isNotEmpty ? cleanBarcode : matched.barcode;
     final mergedQty = overwriteStock ? raw.quantity : matched.quantity;
-    final mergedCost = raw.costPrice ?? matched.costPrice;
+    final mergedCostUsd = rawCostUsd ?? getProductUsdCost(matched, exchangeRate);
+    final mergedCost = rawCostSyp ?? getProductSypCost(matched, exchangeRate);
     final mergedCategory =
         raw.category.trim().isNotEmpty ? raw.category.trim() : matched.category;
     final mergedUnit =
@@ -210,6 +215,7 @@ ProductMergePlan planProductMerge({
       quantity: mergedQty,
       minStock: raw.minStock,
       costPrice: mergedCost,
+      costPriceUsd: mergedCostUsd,
       category: mergedCategory,
       unit: mergedUnit,
       expiryDate: mergedExpiry,
