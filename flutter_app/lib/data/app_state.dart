@@ -11,6 +11,7 @@ import '../domain/import_parser.dart';
 import '../domain/pricing.dart';
 import '../domain/sales_logic.dart';
 import '../models/models.dart';
+import '../services/license_service.dart';
 import 'app_database.dart';
 
 const _uuid = Uuid();
@@ -43,6 +44,13 @@ class AppState extends ChangeNotifier {
   String? lastAutoBackupDate;
   String? lastAutoBackupPath;
   String? lastAutoBackupError;
+
+  bool licenseCheckEnabled = false;
+  String deviceCode = '';
+  LicenseInfo? activeLicense;
+  String? licenseError;
+
+  bool get isLicensed => !licenseCheckEnabled || activeLicense != null;
 
   Shift? get activeShift {
     for (final s in shifts) {
@@ -155,12 +163,56 @@ class AppState extends ChangeNotifier {
     autoBackupDir = (savedDir == null || savedDir.isEmpty) ? null : savedDir;
     lastAutoBackupDate = prefs.getString(_lastAutoBackupDateKey);
     lastAutoBackupPath = prefs.getString(_lastAutoBackupPathKey);
+    licenseCheckEnabled = true;
+    deviceCode = await LicenseService.instance.getDeviceCode();
+    final savedKey = prefs.getString(kLicensePrefKey);
+    if (savedKey != null && savedKey.trim().isNotEmpty) {
+      final check = await LicenseService.instance.verifyLicenseKey(
+        savedKey,
+        expectedDeviceCode: deviceCode,
+      );
+      if (check.isValid) {
+        activeLicense = check.info;
+        licenseError = null;
+      } else {
+        activeLicense = null;
+        licenseError = check.errorMessage;
+      }
+    }
     await reloadAll();
     isReady = true;
     notifyListeners();
     if (autoBackupEnabled && autoBackupDir != null) {
       await runDailyAutoBackup();
     }
+  }
+
+  Future<LicenseCheckResult> activateLicense(
+    String rawKey, {
+    List<int>? publicKeyBytesOverride,
+  }) async {
+    if (deviceCode.isEmpty) {
+      deviceCode = await LicenseService.instance.getDeviceCode();
+    }
+    final res = await LicenseService.instance.verifyLicenseKey(
+      rawKey,
+      expectedDeviceCode: deviceCode,
+      publicKeyBytesOverride: publicKeyBytesOverride,
+    );
+    if (res.isValid && res.info != null) {
+      activeLicense = res.info;
+      licenseError = null;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(kLicensePrefKey, res.info!.rawKey);
+      } catch (_) {
+        // Ignore in headless unit tests
+      }
+    } else {
+      licenseError = res.errorMessage;
+    }
+    notifyListeners();
+    return res;
   }
 
   Future<void> reloadAll() async {

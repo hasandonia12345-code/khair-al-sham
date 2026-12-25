@@ -6,6 +6,7 @@ import 'data/app_database.dart';
 import 'data/app_state.dart';
 import 'theme/app_theme.dart';
 import 'ui/app_shell.dart';
+import 'ui/screens/activation_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,9 +40,9 @@ class KhairAlShamApp extends StatelessWidget {
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
             themeMode: state.themeMode,
-            home: const Directionality(
+            home: Directionality(
               textDirection: TextDirection.rtl,
-              child: AppShell(),
+              child: state.isLicensed ? const AppShell() : const ActivationScreen(),
             ),
           );
         },

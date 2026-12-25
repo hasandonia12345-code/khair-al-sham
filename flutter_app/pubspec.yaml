@@ -1,7 +1,7 @@
 name: khair_al_sham
 description: "تطبيق خير الشام لإدارة السوبرماركت بدون إنترنت (أندرويد وويندوز)"
 publish_to: 'none'
-version: 1.0.0+12
+version: 1.0.0+13
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -25,6 +25,7 @@ dependencies:
   excel: ^4.0.6
   package_info_plus: ^10.2.2
   open_filex: ^5.0.0
+  cryptography: ^2.7.0
 
 dev_dependencies:
   flutter_test:

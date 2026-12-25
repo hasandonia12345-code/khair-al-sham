@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/compact_snack.dart';
 import '../widgets/shift_details_dialog.dart';
@@ -604,6 +605,60 @@ class _DataReportsScreenState extends State<DataReportsScreen> {
           ),
         ),
         const SizedBox(height: 10),
+        if (state.activeLicense != null || state.deviceCode.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.verified_user_outlined, size: 20, color: AppTheme.priceColor(context)),
+                      const SizedBox(width: 8),
+                      Text(
+                        'حالة التفعيل والترخيص',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (state.activeLicense != null) ...[
+                    Text('مرخّص لـ: ${state.activeLicense!.shopName}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text(
+                      state.activeLicense!.expiresAt == null
+                          ? 'نوع الترخيص: دائم (مرتبط بهذا الجهاز)'
+                          : 'صالح حتى: ${state.activeLicense!.expiresAt}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  if (state.deviceCode.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'كود الجهاز: ${state.deviceCode}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: state.deviceCode));
+                            _showSnack('تم نسخ كود الجهاز ✓');
+                          },
+                          icon: const Icon(Icons.copy, size: 15),
+                          label: const Text('نسخ'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
