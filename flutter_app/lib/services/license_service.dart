@@ -56,13 +56,13 @@ class LicenseService {
   Future<String> getDeviceCode() async {
     if (_cachedDeviceCode != null) return _cachedDeviceCode!;
     final rawFingerprint = await _readHardwareFingerprint();
-    final hash = await _sha256.hash(utf8.encode('khair-al-sham-device-v1:\$rawFingerprint'));
+    final hash = await _sha256.hash(utf8.encode('khair-al-sham-device-v1:$rawFingerprint'));
     final hex = hash.bytes
         .take(6)
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
         .join()
         .toUpperCase();
-    final code = 'KS-\${hex.substring(0, 4)}-\${hex.substring(4, 8)}-\${hex.substring(8, 12)}';
+    final code = 'KS-${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}';
     _cachedDeviceCode = code;
     return code;
   }
@@ -79,7 +79,7 @@ class LicenseService {
           final match = RegExp(r'MachineGuid\s+REG_SZ\s+([\w-]+)', caseSensitive: false)
               .firstMatch(out);
           if (match != null && match.group(1)!.trim().isNotEmpty) {
-            return 'WIN-GUID:\${match.group(1)!.trim()}';
+            return 'WIN-GUID:${match.group(1)!.trim()}';
           }
         }
       } catch (_) {
@@ -87,7 +87,7 @@ class LicenseService {
       }
       final host = Platform.environment['COMPUTERNAME'] ?? Platform.localHostname;
       final fallback = await _getOrCreateInstallId();
-      return 'WIN-FB:\$host:\$fallback';
+      return 'WIN-FB:$host:$fallback';
     }
 
     if (Platform.isAndroid) {
@@ -96,18 +96,18 @@ class LicenseService {
         if (res.exitCode == 0) {
           final id = res.stdout.toString().trim();
           if (id.isNotEmpty && id.toLowerCase() != 'null') {
-            return 'AND-ID:\$id';
+            return 'AND-ID:$id';
           }
         }
       } catch (_) {
         // Fall through to persistent install ID
       }
       final fallback = await _getOrCreateInstallId();
-      return 'AND-FB:\$fallback';
+      return 'AND-FB:$fallback';
     }
 
     final fallback = await _getOrCreateInstallId();
-    return 'GEN:\${Platform.operatingSystem}:\${Platform.localHostname}:\$fallback';
+    return 'GEN:${Platform.operatingSystem}:${Platform.localHostname}:$fallback';
   }
 
   Future<String> _getOrCreateInstallId() async {
@@ -123,7 +123,7 @@ class LicenseService {
       await prefs.setString(_installIdPrefKey, generated);
       return generated;
     } catch (_) {
-      return 'headless-\${Platform.localHostname}';
+      return 'headless-${Platform.localHostname}';
     }
   }
 
@@ -208,7 +208,7 @@ class LicenseService {
           return LicenseCheckResult(
             isValid: false,
             isExpired: true,
-            errorMessage: 'انتهت صلاحية الترخيص في \$expiresAt — تواصل مع المطوّر للتجديد.',
+            errorMessage: 'انتهت صلاحية الترخيص في $expiresAt — تواصل مع المطوّر للتجديد.',
           );
         }
       }

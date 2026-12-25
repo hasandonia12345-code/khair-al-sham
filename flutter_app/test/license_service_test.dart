@@ -20,7 +20,7 @@ Future<String> _signWithKeyPair(
   final payloadB64 = base64UrlEncode(utf8.encode(payload)).replaceAll('=', '');
   final sig = await Ed25519().sign(utf8.encode(payloadB64), keyPair: keyPair);
   final sigB64 = base64UrlEncode(sig.bytes).replaceAll('=', '');
-  return 'KS1.\$payloadB64.\$sigB64';
+  return 'KS1.$payloadB64.$sigB64';
 }
 
 void main() {
@@ -68,7 +68,7 @@ void main() {
     final fakePayload = base64UrlEncode(
       utf8.encode(jsonEncode({'d': 'KS-1111-2222-3333', 's': 'محل مزور', 'e': null})),
     ).replaceAll('=', '');
-    final tampered = 'KS1.\$fakePayload.\${parts[2]}';
+    final tampered = 'KS1.$fakePayload.${parts[2]}';
     final tamperedRes = await LicenseService.instance.verifyLicenseKey(
       tampered,
       expectedDeviceCode: 'KS-1111-2222-3333',
