@@ -318,6 +318,7 @@ class SaleItem {
     required this.unitPriceUsd,
     required this.unitPriceSyp,
     required this.lineTotalSyp,
+    this.unitCostSyp,
   });
 
   final String productId;
@@ -327,12 +328,14 @@ class SaleItem {
   final double unitPriceUsd;
   final int unitPriceSyp;
   final int lineTotalSyp;
+  final int? unitCostSyp;
 
   SaleItem copyWith({
     double? qty,
     double? unitPriceUsd,
     int? unitPriceSyp,
     int? lineTotalSyp,
+    int? unitCostSyp,
   }) {
     return SaleItem(
       productId: productId,
@@ -342,6 +345,7 @@ class SaleItem {
       unitPriceUsd: unitPriceUsd ?? this.unitPriceUsd,
       unitPriceSyp: unitPriceSyp ?? this.unitPriceSyp,
       lineTotalSyp: lineTotalSyp ?? this.lineTotalSyp,
+      unitCostSyp: unitCostSyp ?? this.unitCostSyp,
     );
   }
 
@@ -353,6 +357,7 @@ class SaleItem {
         'unitPriceUsd': unitPriceUsd,
         'unitPriceSyp': unitPriceSyp,
         'lineTotalSyp': lineTotalSyp,
+        if (unitCostSyp != null) 'unitCostSyp': unitCostSyp,
       };
 
   factory SaleItem.fromJson(Map<String, dynamic> json) {
@@ -364,6 +369,7 @@ class SaleItem {
       unitPriceUsd: _toDouble(json['unitPriceUsd']),
       unitPriceSyp: _toInt(json['unitPriceSyp']),
       lineTotalSyp: _toInt(json['lineTotalSyp']),
+      unitCostSyp: _toNullableInt(json['unitCostSyp']),
     );
   }
 }

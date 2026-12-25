@@ -459,6 +459,8 @@ class AppState extends ChangeNotifier {
     String unit = 'piece',
     String category = 'عام',
     int? costPrice,
+    double? rawCostPrice,
+    String costInputCurrency = 'syp',
     String expiryDate = '',
   }) async {
     final cleanName = name.trim();
@@ -472,6 +474,9 @@ class AppState extends ChangeNotifier {
       throw ArgumentError('الكمية وحد النقص يجب أن يكونا غير سالبين');
     }
     if (costPrice != null && costPrice < 0) {
+      throw ArgumentError('سعر الشراء يجب أن يكون رقماً غير سالب');
+    }
+    if (rawCostPrice != null && rawCostPrice < 0) {
       throw ArgumentError('سعر الشراء يجب أن يكون رقماً غير سالب');
     }
 
@@ -489,6 +494,11 @@ class AppState extends ChangeNotifier {
         ? roundUsd(rawPrice / rate)
         : roundUsd(rawPrice);
     final sypPrice = (priceUsd * rate).round();
+    final resolvedCostPrice = rawCostPrice != null
+        ? (costInputCurrency == 'usd'
+            ? (rawCostPrice * rate).round()
+            : rawCostPrice.round())
+        : costPrice;
     final now = DateTime.now().toIso8601String();
 
     Product? previous;
@@ -511,7 +521,7 @@ class AppState extends ChangeNotifier {
       minStock: roundQty(minStock),
       unit: unit == 'kg' ? 'kg' : 'piece',
       category: category.trim().isEmpty ? 'عام' : category.trim(),
-      costPrice: costPrice,
+      costPrice: resolvedCostPrice,
       expiryDate: expiryDate.trim(),
       createdAt: previous?.createdAt ?? now,
       updatedAt: now,
@@ -669,6 +679,7 @@ class AppState extends ChangeNotifier {
     String paymentMethod = 'cash',
     String? customerId,
     String customerName = '',
+    int? customTotalSyp,
   }) async {
     final sale = createSaleRecord(
       cart: cart,
@@ -678,6 +689,7 @@ class AppState extends ChangeNotifier {
       paymentMethod: paymentMethod,
       customerId: customerId,
       customerName: customerName,
+      customTotalSyp: customTotalSyp,
     );
 
     await db.saveSale(sale);

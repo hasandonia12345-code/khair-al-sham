@@ -40,6 +40,7 @@ List<SaleItem> addItemToCart(
       unitPriceUsd: unitPriceUsd,
       unitPriceSyp: unitPriceSyp,
       lineTotalSyp: (newQty * unitPriceSyp).round(),
+      unitCostSyp: product.costPrice ?? current.unitCostSyp,
     );
     return next;
   }
@@ -55,6 +56,7 @@ List<SaleItem> addItemToCart(
       unitPriceUsd: unitPriceUsd,
       unitPriceSyp: unitPriceSyp,
       lineTotalSyp: (safeQty * unitPriceSyp).round(),
+      unitCostSyp: product.costPrice,
     ),
   ];
 }
@@ -73,12 +75,85 @@ List<SaleItem> updateCartItemQty(List<SaleItem> cart, String productId, double r
   }).toList();
 }
 
+List<SaleItem> updateCartItemPrice(
+  List<SaleItem> cart,
+  String productId,
+  int newUnitPriceSyp, {
+  double exchangeRate = 15000.0,
+}) {
+  final safePrice = newUnitPriceSyp < 0 ? 0 : newUnitPriceSyp;
+  final rate = exchangeRate > 0 ? exchangeRate : 15000.0;
+  return cart.map((item) {
+    if (item.productId != productId) return item;
+    return item.copyWith(
+      unitPriceSyp: safePrice,
+      unitPriceUsd: roundUsd(safePrice / rate),
+      lineTotalSyp: (item.qty * safePrice).round(),
+    );
+  }).toList();
+}
+
+class CartProfitSummary {
+  const CartProfitSummary({
+    required this.totalCostSyp,
+    required this.estimatedProfitSyp,
+    required this.coveredItems,
+    required this.totalItems,
+  });
+
+  final int totalCostSyp;
+  final int estimatedProfitSyp;
+  final int coveredItems;
+  final int totalItems;
+}
+
+CartProfitSummary calculateCartCostAndProfit(
+  List<SaleItem> cart, {
+  required int finalAmountSyp,
+}) {
+  var totalCostSyp = 0;
+  var coveredRevenueSyp = 0;
+  var coveredItems = 0;
+  final itemsSumSyp = cart.fold<int>(0, (sum, item) => sum + item.lineTotalSyp);
+
+  for (final item in cart) {
+    final cost = item.unitCostSyp;
+    if (cost != null && cost >= 0) {
+      coveredItems += 1;
+      totalCostSyp += (cost * item.qty).round();
+      coveredRevenueSyp += item.lineTotalSyp;
+    }
+  }
+
+  if (coveredItems == 0) {
+    return CartProfitSummary(
+      totalCostSyp: 0,
+      estimatedProfitSyp: 0,
+      coveredItems: 0,
+      totalItems: cart.length,
+    );
+  }
+
+  final adjustment = finalAmountSyp - itemsSumSyp;
+  final profit = (coveredRevenueSyp - totalCostSyp) + adjustment;
+  return CartProfitSummary(
+    totalCostSyp: totalCostSyp,
+    estimatedProfitSyp: profit,
+    coveredItems: coveredItems,
+    totalItems: cart.length,
+  );
+}
+
 CartTotals calculateCartTotals(
   List<SaleItem> cart, {
   String? rawPaidSyp,
   String paymentMethod = 'cash',
+  int? customTotalSyp,
 }) {
-  final totalSyp = cart.fold<int>(0, (sum, item) => sum + item.lineTotalSyp);
+  final itemsSumSyp = cart.fold<int>(0, (sum, item) => sum + item.lineTotalSyp);
+  final totalSyp = (customTotalSyp != null && customTotalSyp >= 0)
+      ? customTotalSyp
+      : itemsSumSyp;
   final parsedPaid = (rawPaidSyp == null || rawPaidSyp.trim().isEmpty)
       ? null
       : parseNumber(rawPaidSyp);
@@ -118,6 +193,7 @@ Sale createSaleRecord({
   String paymentMethod = 'cash',
   String? customerId,
   String customerName = '',
+  int? customTotalSyp,
 }) {
   if (shift == null || !shift.isOpen) {
     throw ArgumentError('يجب فتح وردية باسم الموظف قبل إتمام البيع');
@@ -131,6 +207,7 @@ Sale createSaleRecord({
     cart,
     rawPaidSyp: paidSyp,
     paymentMethod: safeMethod,
+    customTotalSyp: customTotalSyp,
   );
 
   if (safeMethod == 'credit') {

@@ -97,6 +97,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final expiryCtrl = TextEditingController(text: editing?.expiryDate ?? '');
 
     var currency = 'usd';
+    var costCurrency = 'syp';
     var unit = editing?.unit ?? 'piece';
     var listeningForm = false;
 
@@ -118,10 +119,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final parsedPrice = parseNumber(priceCtrl.text);
+            final parsedCostRaw = costCtrl.text.trim().isEmpty ? null : parseNumber(costCtrl.text);
             final rate = state.settings.exchangeRate;
             final previewSyp = parsedPrice == null
                 ? null
                 : (currency == 'usd' ? (parsedPrice * rate).round() : parsedPrice.round());
+            final previewCostSyp = parsedCostRaw == null
+                ? null
+                : (costCurrency == 'usd' ? (parsedCostRaw * rate).round() : parsedCostRaw.round());
+            final previewProfitSyp = (previewSyp != null && previewCostSyp != null)
+                ? (previewSyp - previewCostSyp)
+                : null;
 
             return Padding(
               padding: EdgeInsets.only(
@@ -222,13 +230,72 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         ),
                       ],
                     ),
-                    if (previewSyp != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'السعر بالليرة: ${formatSyp(previewSyp, currency: state.settings.currency)}',
-                        style: TextStyle(
-                          color: Theme.of(ctx).colorScheme.primary,
-                          fontWeight: FontWeight.bold,
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: costCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            onChanged: (_) => setSheetState(() {}),
+                            decoration: InputDecoration(
+                              labelText: costCurrency == 'usd'
+                                  ? 'سعر المادة / التكلفة (دولار \$)'
+                                  : 'سعر المادة / التكلفة (ل.س)',
+                              hintText: 'المبلغ الذي دفعته لشراء المادة',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'syp', label: Text('ليرة')),
+                            ButtonSegment(value: 'usd', label: Text('دولار')),
+                          ],
+                          selected: {costCurrency},
+                          onSelectionChanged: (sel) => setSheetState(() => costCurrency = sel.first),
+                        ),
+                      ],
+                    ),
+                    if (previewSyp != null || previewCostSyp != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.totalBoxColor(ctx),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            if (previewSyp != null)
+                              Text(
+                                'البيع: ${formatSyp(previewSyp, currency: state.settings.currency)}',
+                                style: TextStyle(
+                                  color: Theme.of(ctx).colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            if (previewCostSyp != null)
+                              Text(
+                                'التكلفة: ${formatSyp(previewCostSyp, currency: state.settings.currency)}',
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                              ),
+                            if (previewProfitSyp != null)
+                              Text(
+                                'الربح المتوقع: ${previewProfitSyp >= 0 ? '+' : ''}${formatSyp(previewProfitSyp, currency: state.settings.currency)}',
+                                style: TextStyle(
+                                  color: previewProfitSyp >= 0
+                                      ? AppTheme.priceColor(ctx)
+                                      : Colors.red.shade600,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -259,28 +326,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: costCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'سعر الشراء ل.س (اختياري)',
-                              border: OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'piece', label: Text('قطعة')),
-                            ButtonSegment(value: 'kg', label: Text('كغ')),
-                          ],
-                          selected: {unit},
-                          onSelectionChanged: (sel) => setSheetState(() => unit = sel.first),
-                        ),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'piece', label: Text('قطعة')),
+                        ButtonSegment(value: 'kg', label: Text('كغ')),
                       ],
+                      selected: {unit},
+                      onSelectionChanged: (sel) => setSheetState(() => unit = sel.first),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -337,9 +389,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         }
                         final qty = parseNumber(qtyCtrl.text) ?? 0.0;
                         final minStock = parseNumber(minStockCtrl.text) ?? 0.0;
-                        final parsedCost = costCtrl.text.trim().isEmpty
+                        final parsedCostInput = costCtrl.text.trim().isEmpty
                             ? null
-                            : parseNumber(costCtrl.text)?.round();
+                            : parseNumber(costCtrl.text);
                         try {
                           await state.saveProductFromInput(
                             id: editing?.id,
@@ -351,7 +403,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             minStock: minStock,
                             unit: unit,
                             category: categoryCtrl.text,
-                            costPrice: parsedCost,
+                            rawCostPrice: parsedCostInput,
+                            costInputCurrency: costCurrency,
                             expiryDate: expiryCtrl.text,
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop();

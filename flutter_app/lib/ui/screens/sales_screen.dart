@@ -38,6 +38,60 @@ class _SalesScreenState extends State<SalesScreen> {
   String _paymentMethod = 'cash';
   String? _selectedCustomerId;
   bool _isListening = false;
+  bool _customSaleAmountMode = false;
+
+  int? _resolveCustomTotalSyp() {
+    if (_paymentMethod != 'cash' || !_customSaleAmountMode) return null;
+    final parsed = parseNumber(_paidController.text);
+    if (parsed == null || parsed < 0) return null;
+    return parsed.round();
+  }
+
+  Future<void> _openEditCartItemPriceDialog(AppState state, SaleItem item) async {
+    final ctrl = TextEditingController(text: '${item.unitPriceSyp}');
+    final updated = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تعديل سعر: ${item.name}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            labelText: 'سعر البيع (${state.settings.currency})',
+            helperText: item.unitCostSyp != null
+                ? 'سعر التكلفة: ${formatSyp(item.unitCostSyp!, currency: state.settings.currency)}'
+                : null,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final v = parseNumber(ctrl.text);
+              if (v == null || v < 0) return;
+              Navigator.of(ctx).pop(v.round());
+            },
+            child: const Text('تطبيق'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (updated == null || !mounted) return;
+    setState(() {
+      _cart = updateCartItemPrice(
+        _cart,
+        item.productId,
+        updated,
+        exchangeRate: state.settings.exchangeRate,
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -147,6 +201,7 @@ class _SalesScreenState extends State<SalesScreen> {
     );
     final barcodeCtrl = TextEditingController(text: isCode ? rawInput : '');
     final priceCtrl = TextEditingController(text: parsedSpoken?.price ?? '');
+    final costCtrl = TextEditingController();
     final categoryCtrl = TextEditingController(text: _selectedCategory ?? 'عام');
     var currency = parsedSpoken?.currency ?? 'syp';
 
@@ -180,7 +235,18 @@ class _SalesScreenState extends State<SalesScreen> {
                   controller: priceCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: currency == 'usd' ? 'السعر (دولار \$) *' : 'السعر (ل.س) *',
+                    labelText: currency == 'usd' ? 'سعر البيع (دولار \$) *' : 'سعر البيع (ل.س) *',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: costCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: currency == 'usd'
+                        ? 'سعر المادة / التكلفة (دولار \$)'
+                        : 'سعر المادة / التكلفة (ل.س)',
                     border: const OutlineInputBorder(),
                   ),
                 ),
@@ -232,11 +298,16 @@ class _SalesScreenState extends State<SalesScreen> {
                   return;
                 }
                 try {
+                  final parsedCost = costCtrl.text.trim().isEmpty
+                      ? null
+                      : parseNumber(costCtrl.text);
                   final created = await state.saveProductFromInput(
                     name: nameCtrl.text,
                     barcode: barcodeCtrl.text,
                     rawPrice: price,
                     priceInputCurrency: currency,
+                    rawCostPrice: parsedCost,
+                    costInputCurrency: currency,
                     category: categoryCtrl.text,
                     quantity: 1,
                   );
@@ -339,6 +410,17 @@ class _SalesScreenState extends State<SalesScreen> {
         }
       }
     }
+    final customTotal = _resolveCustomTotalSyp();
+    final previewTotals = calculateCartTotals(
+      _cart,
+      rawPaidSyp: _paidController.text,
+      paymentMethod: _paymentMethod,
+      customTotalSyp: customTotal,
+    );
+    final profitSummary = calculateCartCostAndProfit(
+      _cart,
+      finalAmountSyp: previewTotals.totalSyp,
+    );
     try {
       await state.completeSale(
         cart: _cart,
@@ -346,14 +428,23 @@ class _SalesScreenState extends State<SalesScreen> {
         paymentMethod: _paymentMethod,
         customerId: _selectedCustomerId,
         customerName: customerName,
+        customTotalSyp: customTotal,
       );
       _triggerPosFeedback(state);
       setState(() {
         _cart = const [];
         _paidController.clear();
         _paymentMethod = 'cash';
+        _customSaleAmountMode = false;
       });
-      _showSnack('تم إتمام الفاتورة بنجاح ✓');
+      if (profitSummary.coveredItems > 0) {
+        final sign = profitSummary.estimatedProfitSyp >= 0 ? '+' : '';
+        _showSnack(
+          'تم إتمام الفاتورة ✓ — الربح: $sign${formatSyp(profitSummary.estimatedProfitSyp, currency: state.settings.currency)}',
+        );
+      } else {
+        _showSnack('تم إتمام الفاتورة بنجاح ✓');
+      }
     } on ArgumentError catch (e) {
       _showSnack(e.message.toString(), isError: true);
     }
@@ -483,10 +574,16 @@ class _SalesScreenState extends State<SalesScreen> {
 
   Widget _buildDesktopPosView(BuildContext context, AppState state) {
     final theme = Theme.of(context);
+    final customTotal = _resolveCustomTotalSyp();
     final totals = calculateCartTotals(
       _cart,
       rawPaidSyp: _paidController.text,
       paymentMethod: _paymentMethod,
+      customTotalSyp: customTotal,
+    );
+    final profitSummary = calculateCartCostAndProfit(
+      _cart,
+      finalAmountSyp: totals.totalSyp,
     );
 
     final categories = state.productCategories;
@@ -786,9 +883,20 @@ class _SalesScreenState extends State<SalesScreen> {
                                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                             overflow: TextOverflow.ellipsis,
                                           ),
-                                          Text(
-                                            formatSyp(item.unitPriceSyp, currency: state.settings.currency),
-                                            style: TextStyle(fontSize: 11, color: theme.colorScheme.outline),
+                                          InkWell(
+                                            onTap: () => _openEditCartItemPriceDialog(state, item),
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  formatSyp(item.unitPriceSyp, currency: state.settings.currency),
+                                                  style: TextStyle(fontSize: 11, color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
+                                                ),
+                                                const SizedBox(width: 3),
+                                                Icon(Icons.edit_outlined, size: 11, color: theme.colorScheme.primary),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -893,12 +1001,27 @@ class _SalesScreenState extends State<SalesScreen> {
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
-                              labelText: 'المبلغ المدفوع (اختياري)',
+                              labelText: _customSaleAmountMode
+                                  ? 'المبلغ المدفوع النهائي (ل.س)'
+                                  : 'المبلغ المدفوع (اختياري)',
                               border: const OutlineInputBorder(),
                               isDense: true,
-                              suffixText: totals.changeSyp > 0
+                              suffixText: (!_customSaleAmountMode && totals.changeSyp > 0)
                                   ? 'الباقي: ${formatSyp(totals.changeSyp)}'
                                   : null,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FilterChip(
+                              visualDensity: VisualDensity.compact,
+                              label: const Text(
+                                'اعتماد المدفوع كسعر بيع نهائي',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                              selected: _customSaleAmountMode,
+                              onSelected: (v) => setState(() => _customSaleAmountMode = v),
                             ),
                           ),
                         ],
@@ -910,24 +1033,55 @@ class _SalesScreenState extends State<SalesScreen> {
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(color: theme.dividerColor),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text('الإجمالي:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  child: Text(
-                                    formatSyp(totals.totalSyp, currency: state.settings.currency),
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppTheme.priceColor(context),
+                              Row(
+                                children: [
+                                  const Text('الإجمالي:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        formatSyp(totals.totalSyp, currency: state.settings.currency),
+                                        style: TextStyle(
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.priceColor(context),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ),
+                              if (profitSummary.coveredItems > 0) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Text(
+                                      'الربح من الفاتورة:',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      '${profitSummary.estimatedProfitSyp >= 0 ? '+' : ''}${formatSyp(profitSummary.estimatedProfitSyp, currency: state.settings.currency)}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: profitSummary.estimatedProfitSyp >= 0
+                                            ? AppTheme.priceColor(context)
+                                            : Colors.red.shade600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -955,10 +1109,16 @@ class _SalesScreenState extends State<SalesScreen> {
         ? const <Product>[]
         : searchProducts(state.products, _searchQuery).take(6).toList();
     final topSellers = state.getTopSellingProducts(limit: 8);
+    final customTotal = _resolveCustomTotalSyp();
     final totals = calculateCartTotals(
       _cart,
       rawPaidSyp: _paidController.text,
       paymentMethod: _paymentMethod,
+      customTotalSyp: customTotal,
+    );
+    final profitSummary = calculateCartCostAndProfit(
+      _cart,
+      finalAmountSyp: totals.totalSyp,
     );
 
     return ListView(
@@ -1211,7 +1371,20 @@ class _SalesScreenState extends State<SalesScreen> {
                     ),
                   ),
                   if (_paymentMethod == 'cash') ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: const Text(
+                          'اعتماد المدفوع كسعر بيع نهائي',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        selected: _customSaleAmountMode,
+                        onSelected: (v) => setState(() => _customSaleAmountMode = v),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -1262,6 +1435,24 @@ class _SalesScreenState extends State<SalesScreen> {
                       'يُسجّل ديناً على الزبون: ${formatSyp(totals.debtAmountSyp)}',
                       style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.bold),
                     ),
+                  if (profitSummary.coveredItems > 0) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Text('الربح من هذه الفاتورة:', style: TextStyle(fontWeight: FontWeight.w600)),
+                        const Spacer(),
+                        Text(
+                          '${profitSummary.estimatedProfitSyp >= 0 ? '+' : ''}${formatSyp(profitSummary.estimatedProfitSyp, currency: state.settings.currency)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: profitSummary.estimatedProfitSyp >= 0
+                                ? AppTheme.priceColor(context)
+                                : Colors.red.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),

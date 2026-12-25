@@ -129,12 +129,17 @@ SalesReport buildSalesReport({
     final prevW = workerAgg[wName] ?? (count: 0, total: 0);
     workerAgg[wName] = (count: prevW.count + 1, total: prevW.total + total);
 
+    var saleItemsSumSyp = 0;
+    var saleCoveredLines = 0;
     for (final item in sale.items) {
       totalLines += 1;
+      saleItemsSumSyp += item.lineTotalSyp;
       final prod = productMap[item.productId];
-      if (prod != null && prod.costPrice != null && prod.costPrice! >= 0) {
+      final effectiveCost = item.unitCostSyp ?? prod?.costPrice;
+      if (effectiveCost != null && effectiveCost >= 0) {
         costCoveredLines += 1;
-        estimatedProfitSyp += ((item.unitPriceSyp - prod.costPrice!) * item.qty).round();
+        saleCoveredLines += 1;
+        estimatedProfitSyp += item.lineTotalSyp - (effectiveCost * item.qty).round();
       }
 
       final key = item.productId.isNotEmpty ? item.productId : item.name;
@@ -145,6 +150,9 @@ SalesReport buildSalesReport({
         qty: roundQty(prevP.qty + item.qty),
         revenue: prevP.revenue + item.lineTotalSyp,
       );
+    }
+    if (saleCoveredLines > 0 && sale.totalSyp != saleItemsSumSyp) {
+      estimatedProfitSyp += sale.totalSyp - saleItemsSumSyp;
     }
   }
 
