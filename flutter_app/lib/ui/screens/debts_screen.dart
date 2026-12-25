@@ -95,6 +95,11 @@ class _DebtsScreenState extends State<DebtsScreen> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameCtrl.dispose();
+      phoneCtrl.dispose();
+      noteCtrl.dispose();
+    });
   }
 
   Future<void> _openAddDebtEntryDialog(
@@ -163,6 +168,10 @@ class _DebtsScreenState extends State<DebtsScreen> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      amountCtrl.dispose();
+      noteCtrl.dispose();
+    });
   }
 
   Future<void> _openCustomerDetailSheet(BuildContext context, String customerId) async {

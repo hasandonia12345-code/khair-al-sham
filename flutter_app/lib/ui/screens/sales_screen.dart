@@ -324,6 +324,13 @@ class _SalesScreenState extends State<SalesScreen> {
         ),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameCtrl.dispose();
+      barcodeCtrl.dispose();
+      priceCtrl.dispose();
+      costCtrl.dispose();
+      categoryCtrl.dispose();
+    });
   }
 
   Future<void> _openQuickCustomerDialog(AppState state) async {
@@ -378,6 +385,10 @@ class _SalesScreenState extends State<SalesScreen> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameCtrl.dispose();
+      phoneCtrl.dispose();
+    });
   }
 
   void _applyCashChip(int? addAmount, {bool exact = false, bool clear = false, required int totalSyp}) {
@@ -1278,9 +1289,27 @@ class _SalesScreenState extends State<SalesScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                                Text(
-                                  '${formatSyp(item.unitPriceSyp)} × ${item.qty} = ${formatSyp(item.lineTotalSyp)}',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                InkWell(
+                                  onTap: () => _openEditCartItemPriceDialog(state, item),
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '${formatSyp(item.unitPriceSyp, currency: state.settings.currency)} × ${item.qty} = ${formatSyp(item.lineTotalSyp, currency: state.settings.currency)}',
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: Theme.of(context).colorScheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 13,
+                                        color: Theme.of(context).colorScheme.primary,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

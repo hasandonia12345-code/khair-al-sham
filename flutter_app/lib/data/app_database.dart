@@ -33,6 +33,18 @@ abstract class AppStore {
   Future<void> saveDebtEntry(DebtEntry entry);
   Future<void> deleteDebtEntry(String id);
 
+  Future<void> commitSaleTransaction({
+    required Sale sale,
+    required List<Product> updatedProducts,
+    DebtEntry? debtEntry,
+  });
+
+  Future<void> voidSaleTransaction({
+    required Sale voidedSale,
+    required List<Product> restoredProducts,
+    required List<String> debtEntryIdsToDelete,
+  });
+
   Future<void> restoreBackup(BackupBundle bundle);
 }
 
@@ -119,6 +131,36 @@ class InMemoryAppStore implements AppStore {
   @override
   Future<void> deleteDebtEntry(String id) async {
     _debtEntries.remove(id);
+  }
+
+  @override
+  Future<void> commitSaleTransaction({
+    required Sale sale,
+    required List<Product> updatedProducts,
+    DebtEntry? debtEntry,
+  }) async {
+    _sales[sale.id] = sale;
+    for (final p in updatedProducts) {
+      _products[p.id] = p;
+    }
+    if (debtEntry != null) {
+      _debtEntries[debtEntry.id] = debtEntry;
+    }
+  }
+
+  @override
+  Future<void> voidSaleTransaction({
+    required Sale voidedSale,
+    required List<Product> restoredProducts,
+    required List<String> debtEntryIdsToDelete,
+  }) async {
+    _sales[voidedSale.id] = voidedSale;
+    for (final p in restoredProducts) {
+      _products[p.id] = p;
+    }
+    for (final id in debtEntryIdsToDelete) {
+      _debtEntries.remove(id);
+    }
   }
 
   @override
@@ -430,6 +472,60 @@ class AppDatabase implements AppStore {
   @override
   Future<void> deleteDebtEntry(String id) async {
     await _db.delete('debt_entries', where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<void> commitSaleTransaction({
+    required Sale sale,
+    required List<Product> updatedProducts,
+    DebtEntry? debtEntry,
+  }) async {
+    await _db.transaction((txn) async {
+      await txn.insert(
+        'sales',
+        sale.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      for (final p in updatedProducts) {
+        await txn.insert(
+          'products',
+          p.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      if (debtEntry != null) {
+        await txn.insert(
+          'debt_entries',
+          debtEntry.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  @override
+  Future<void> voidSaleTransaction({
+    required Sale voidedSale,
+    required List<Product> restoredProducts,
+    required List<String> debtEntryIdsToDelete,
+  }) async {
+    await _db.transaction((txn) async {
+      await txn.insert(
+        'sales',
+        voidedSale.toDbMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      for (final p in restoredProducts) {
+        await txn.insert(
+          'products',
+          p.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      for (final id in debtEntryIdsToDelete) {
+        await txn.delete('debt_entries', where: 'id = ?', whereArgs: [id]);
+      }
+    });
   }
 
   @override

@@ -261,6 +261,10 @@ class _AppShellState extends State<AppShell> {
         );
       },
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+      countedCashCtrl.dispose();
+    });
   }
 
   Future<void> _showRateDialog(BuildContext context, AppState state) async {
@@ -312,6 +316,9 @@ class _AppShellState extends State<AppShell> {
       default:
         return const DataReportsScreen();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+    });
   }
 
   @override

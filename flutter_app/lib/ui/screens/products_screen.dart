@@ -424,6 +424,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
         );
       },
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameCtrl.dispose();
+      barcodeCtrl.dispose();
+      priceCtrl.dispose();
+      costCtrl.dispose();
+      qtyCtrl.dispose();
+      minStockCtrl.dispose();
+      categoryCtrl.dispose();
+      expiryCtrl.dispose();
+    });
   }
 
   @override

@@ -74,6 +74,9 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      qtyCtrl.dispose();
+    });
   }
 
   Future<void> _openAddManualShortageDialog(AppState state) async {
@@ -124,6 +127,10 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
         ],
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nameCtrl.dispose();
+      noteCtrl.dispose();
+    });
   }
 
   Future<void> _scanForStocktake(AppState state) async {
@@ -401,10 +408,10 @@ class _ShortagesScreenState extends State<ShortagesScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: diff == 0
-                            ? Colors.green.withOpacity(0.12)
+                            ? Colors.green.withValues(alpha: 0.12)
                             : diff < 0
-                                ? Colors.red.withOpacity(0.12)
-                                : Colors.blue.withOpacity(0.12),
+                                ? Colors.red.withValues(alpha: 0.12)
+                                : Colors.blue.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(

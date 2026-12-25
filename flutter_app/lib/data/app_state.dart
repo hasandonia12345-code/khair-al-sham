@@ -692,17 +692,12 @@ class AppState extends ChangeNotifier {
       customTotalSyp: customTotalSyp,
     );
 
-    await db.saveSale(sale);
-
     final updatedProducts = applySaleStockDeduction(products, sale);
-    for (final p in updatedProducts) {
-      await db.saveProduct(p);
-    }
-
+    DebtEntry? debtEntry;
     if (sale.paymentMethod == 'credit' &&
         sale.customerId != null &&
         sale.debtAmountSyp > 0) {
-      final entry = DebtEntry(
+      debtEntry = DebtEntry(
         id: _uuid.v4(),
         customerId: sale.customerId!,
         type: 'debt',
@@ -712,8 +707,13 @@ class AppState extends ChangeNotifier {
         workerName: sale.workerName,
         createdAt: sale.createdAt,
       );
-      await db.saveDebtEntry(entry);
     }
+
+    await db.commitSaleTransaction(
+      sale: sale,
+      updatedProducts: updatedProducts,
+      debtEntry: debtEntry,
+    );
 
     await reloadAll();
     return sale;
@@ -730,26 +730,32 @@ class AppState extends ChangeNotifier {
     if (target == null || target.isVoided) return;
 
     final now = DateTime.now().toIso8601String();
-    await db.saveSale(target.copyWith(status: 'voided', voidedAt: now));
+    final voidedSale = target.copyWith(status: 'voided', voidedAt: now);
 
     final qtyByProduct = <String, double>{};
     for (final item in target.items) {
       qtyByProduct[item.productId] = (qtyByProduct[item.productId] ?? 0) + item.qty;
     }
+    final restoredProducts = <Product>[];
     for (final p in products) {
       final restoreQty = qtyByProduct[p.id];
       if (restoreQty != null) {
-        await db.saveProduct(
+        restoredProducts.add(
           p.copyWith(quantity: roundQty(p.quantity + restoreQty), updatedAt: now),
         );
       }
     }
 
-    for (final entry in debtEntries) {
-      if (entry.saleId == saleId) {
-        await db.deleteDebtEntry(entry.id);
-      }
-    }
+    final debtIdsToDelete = debtEntries
+        .where((entry) => entry.saleId == saleId)
+        .map((entry) => entry.id)
+        .toList();
+
+    await db.voidSaleTransaction(
+      voidedSale: voidedSale,
+      restoredProducts: restoredProducts,
+      debtEntryIdsToDelete: debtIdsToDelete,
+    );
 
     await reloadAll();
   }

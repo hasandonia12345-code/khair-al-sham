@@ -29,11 +29,25 @@ double? parseNumber(dynamic raw) {
   if (raw is num) {
     return raw.isFinite ? raw.toDouble() : null;
   }
-  final cleaned = normalizeDigits(raw.toString())
-      .replaceAll(',', '.')
+  var cleaned = normalizeDigits(raw.toString())
       .replaceAll(RegExp(r'\s+'), '')
       .trim();
   if (cleaned.isEmpty) return null;
+
+  if (cleaned.contains(',')) {
+    if (cleaned.contains('.')) {
+      // Both comma and dot present -> commas are thousands separators (e.g. 1,500.25)
+      cleaned = cleaned.replaceAll(',', '');
+    } else if (RegExp(r'^-?\d{1,3}(,\d{3})+$').hasMatch(cleaned)) {
+      // Standard thousands grouping (e.g. 15,000 or 1,500,000)
+      cleaned = cleaned.replaceAll(',', '');
+    } else if (cleaned.indexOf(',') == cleaned.lastIndexOf(',')) {
+      // Single decimal comma (e.g. 1,5 or 0,25)
+      cleaned = cleaned.replaceFirst(',', '.');
+    } else {
+      return null;
+    }
+  }
   return double.tryParse(cleaned);
 }
 
